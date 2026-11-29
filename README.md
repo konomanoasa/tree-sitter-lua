@@ -5,7 +5,6 @@
 [![npm](https://img.shields.io/npm/v/@konomanoasa/tree-sitter-lua)](https://www.npmjs.com/package/@konomanoasa/tree-sitter-lua)
 
 [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for Lua 5.5.
-Pass the complete file, including a leading `#` line such as `#!/usr/bin/env lua`, directly to the parser.
 
 ## Installation
 
