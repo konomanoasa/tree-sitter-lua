@@ -1,0 +1,62 @@
+==================
+Empty chunk has no statements
+==================
+
+---
+
+(chunk)
+
+==================
+Return owns its numeral and source ranges
+:cst
+==================
+return 1
+---
+0:0 - 0:8   chunk
+0:0 - 0:8     return_statement
+0:0 - 0:6       "return"
+0:7 - 0:8       values: expression_list
+0:7 - 0:8         number
+0:7 - 0:8           decimal_digits `1`
+
+==================
+Shebang and following length expression keep their file positions
+:cst
+==================
+#!/usr/bin/env lua
+return #t
+---
+
+0:0  - 1:9    chunk
+0:0  - 0:18     hash_line `#!/usr/bin/env lua`
+1:0  - 1:9      return_statement
+1:0  - 1:6        "return"
+1:7  - 1:9        values: expression_list
+1:7  - 1:9          unary_expression
+1:7  - 1:8            "#"
+1:8  - 1:9            operand: identifier `t`
+
+==================
+A first hash line without an exclamation mark is a complete file
+==================
+# metadata
+---
+
+(chunk (hash_line))
+
+==================
+Indentation before the hash prevents a file header
+:error
+==================
+ #!/usr/bin/env lua
+return 1
+---
+
+==================
+A comment before the hash prevents a file header on the next line
+:error
+==================
+-- comment
+# ignored
+return 1
+---

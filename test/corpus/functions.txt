@@ -1,0 +1,37 @@
+==================
+Global function binds a named vararg parameter
+==================
+global function f(...args) return args.n end
+---
+
+(chunk (function_declaration name: (identifier) body: (function_body parameters: (parameters vararg: (vararg_parameter name: (identifier))) body: (block (return_statement values: (expression_list (field_expression table: (identifier) field: (identifier))))))))
+
+==================
+Method declaration preserves each table name and the final method name
+==================
+function a.b:m(x, ...) return ... end
+---
+
+(chunk (function_declaration name: (function_name table: (identifier) table: (identifier) method: (identifier)) body: (function_body parameters: (parameters names: (name_list (identifier)) vararg: (vararg_parameter)) body: (block (return_statement values: (expression_list (vararg_expression)))))))
+
+==================
+Local function and anonymous expression each own their bodies
+==================
+local function f() return function() end end
+---
+
+(chunk (function_declaration name: (identifier) body: (function_body parameters: (parameters) body: (block (return_statement values: (expression_list (function_expression body: (function_body parameters: (parameters)))))))))
+
+==================
+Global function declaration requires a simple name
+:error
+==================
+global function t.f() end
+---
+
+==================
+Named vararg must terminate the parameter list
+:error
+==================
+function f(...args,x) end
+---

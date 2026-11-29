@@ -1,0 +1,80 @@
+==================
+Only brackets of the opening level close a long string
+==================
+return [=[a]]b]=], [[]]
+---
+
+(chunk (return_statement values: (expression_list (long_string (long_bracket_open) (string_content) (long_bracket_close)) (long_string (long_bracket_open) (long_bracket_close)))))
+
+==================
+A mismatched close can share its last bracket with the true close
+==================
+return [=[x]===]=]
+---
+
+(chunk (return_statement values: (expression_list (long_string (long_bracket_open) (string_content) (long_bracket_close)))))
+
+==================
+Escapes keep their source spans and quotes delimit short strings
+==================
+return 'a\x00\255\u{7fffffff}\z
+ b'
+---
+
+(chunk (return_statement values: (expression_list (short_string (string_content) (escape_sequence) (escape_sequence) (escape_sequence value: (code_point)) (escape_sequence) (string_content)))))
+
+==================
+Unicode escapes own the introducer, braces and original digits
+:cst
+==================
+return '\u{0041}'
+---
+
+0:0  - 0:17   chunk
+0:0  - 0:17     return_statement
+0:0  - 0:6        "return"
+0:7  - 0:17       values: expression_list
+0:7  - 0:17         short_string
+0:7  - 0:8            "'"
+0:8  - 0:16           escape_sequence
+0:8  - 0:10             "\\u"
+0:10 - 0:11             "{"
+0:11 - 0:15             value: code_point `0041`
+0:15 - 0:16             "}"
+0:16 - 0:17           "'"
+
+==================
+Byte escapes cannot exceed 255
+:error
+==================
+return "\256"
+---
+
+==================
+Unicode escapes must fit in 31 bits
+:error
+==================
+return "\u{80000000}"
+---
+
+==================
+Short strings cannot contain an unescaped newline
+:error
+==================
+return 'x
+y'
+---
+
+==================
+Closing quote is required
+:error
+==================
+return "text
+---
+
+==================
+Long string must have a matching close
+:error
+==================
+return [==[x]=]
+---

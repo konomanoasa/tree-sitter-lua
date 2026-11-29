@@ -1,0 +1,93 @@
+==================
+Assignment keeps both variable and expression lists
+==================
+a.b, t[k] = 1, 2
+---
+
+(chunk (assignment_statement variables: (variable_list (field_expression table: (identifier) field: (identifier)) (index_expression table: (identifier) index: (identifier))) values: (expression_list (number (decimal_digits)) (number (decimal_digits)))))
+
+==================
+Return ends its own block before another statement
+==================
+do return 1 end x = 2
+---
+
+(chunk (do_statement body: (block (return_statement values: (expression_list (number (decimal_digits)))))) (assignment_statement variables: (variable_list (identifier)) values: (expression_list (number (decimal_digits)))))
+
+==================
+Return cannot be followed by assignment in the same block
+:error
+==================
+return 1; x=2
+---
+
+==================
+Missing end leaves a do block incomplete
+:error
+==================
+do return 1
+---
+
+==================
+A label reference is structural even when unresolved
+==================
+goto done
+---
+
+(chunk (goto_statement name: (identifier)))
+
+==================
+Empty statements and labels remain independent
+==================
+; ::done::
+---
+
+(chunk (empty_statement) (label_statement name: (identifier)))
+
+==================
+Newline before parentheses extends a call
+==================
+f()
+(g)()
+---
+
+(chunk (function_call function: (function_call function: (function_call function: (identifier) arguments: (arguments)) arguments: (arguments (expression_list (identifier)))) arguments: (arguments)))
+
+==================
+Semicolon separates calls across a newline
+==================
+f();
+(g)()
+---
+
+(chunk (function_call function: (identifier) arguments: (arguments)) (empty_statement) (function_call function: (parenthesized_expression (identifier)) arguments: (arguments)))
+
+==================
+Branches and loops own their conditions and blocks
+==================
+if a then while b do break end elseif c then repeat f() until d else end
+---
+
+(chunk (if_statement condition: (identifier) body: (block (while_statement condition: (identifier) body: (block (break_statement)))) (elseif_clause condition: (identifier) body: (block (repeat_statement body: (block (function_call function: (identifier) arguments: (arguments))) condition: (identifier)))) (else_clause)))
+
+==================
+For loops distinguish numeric bounds from iterator expressions
+==================
+for i=1,n,2 do end for k,v in pairs(t) do end
+---
+
+(chunk (numeric_for_statement name: (identifier) start: (number (decimal_digits)) limit: (identifier) step: (number (decimal_digits))) (generic_for_statement names: (name_list (identifier) (identifier)) values: (expression_list (function_call function: (identifier) arguments: (arguments (expression_list (identifier)))))))
+
+==================
+Only variables are assignment targets
+:error
+==================
+f() = 1
+---
+
+==================
+A bare expression is not a statement
+:error
+==================
+a+b
+---
