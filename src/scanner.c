@@ -9,8 +9,18 @@ typedef struct {
   uint32_t remaining_long_comments;
 } Scanner;
 
-static void advance(TSLexer *lexer) {
+static inline void advance(TSLexer *lexer) {
   lexer->advance(lexer, false);
+}
+
+static inline bool take_char(TSLexer *lexer, int32_t c) {
+  if (lexer->lookahead != c) return false;
+  advance(lexer);
+  return true;
+}
+
+static inline bool ascii_in(int32_t c, const char *set) {
+  return c > 0 && c < 128 && strchr(set, (int)c);
 }
 
 static bool emit(TSLexer *lexer, enum Token token) {
@@ -18,12 +28,20 @@ static bool emit(TSLexer *lexer, enum Token token) {
   return true;
 }
 
-static bool space(int32_t c) {
+static inline bool at_eof(const TSLexer *lexer) {
+  return lexer->lookahead == 0 && lexer->eof(lexer);
+}
+
+static inline bool at_line_end(const TSLexer *lexer) {
+  return lexer->lookahead == '\n' || lexer->lookahead == '\r' || at_eof(lexer);
+}
+
+static inline bool space(int32_t c) {
   return c == ' ' || (c >= '\t' && c <= '\r');
 }
 
 static bool hash_line(TSLexer *lexer) {
-  while (!lexer->eof(lexer) && lexer->lookahead != '\n') {
+  while (lexer->lookahead != '\n' && !at_eof(lexer)) {
     if (lexer->lookahead == '\r') {
       lexer->mark_end(lexer);
       advance(lexer);
@@ -36,12 +54,12 @@ static bool hash_line(TSLexer *lexer) {
   return emit(lexer, HASH_LINE);
 }
 
-static bool decimal(int32_t c) {
+static inline bool decimal(int32_t c) {
   return c >= '0' && c <= '9';
 }
 
-static bool letter(int32_t c) {
-  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+static inline bool identifier_start(int32_t c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
 }
 
 static int digit_value(int32_t c) {
@@ -71,8 +89,7 @@ static bool number_part(TSLexer *lexer, const bool *valid) {
   else
     return valid[NUMBER_END] &&
       c != '.' &&
-      c != '_' &&
-      !letter(c) &&
+      !identifier_start(c) &&
       !decimal(c) &&
       emit(lexer, NUMBER_END);
   if (!valid[marker]) return false;
@@ -122,7 +139,7 @@ static bool escape(TSLexer *lexer, const bool *valid) {
       if (digit_value(lexer->lookahead) < 0) return false;
       advance(lexer);
     }
-  } else if (c > 0 && c < 128 && strchr("abfnrtv\\'\"", (int)c)) {
+  } else if (ascii_in(c, "abfnrtv\\'\"")) {
     advance(lexer);
   } else {
     return false;
@@ -134,11 +151,7 @@ static bool short_text(TSLexer *lexer, enum Token token) {
   const int32_t quote = token == SINGLE_TEXT ? '\'' : '"';
   bool any = false;
   while (
-    !lexer->eof(lexer) &&
-    lexer->lookahead != quote &&
-    lexer->lookahead != '\\' &&
-    lexer->lookahead != '\r' &&
-    lexer->lookahead != '\n'
+    !at_line_end(lexer) && lexer->lookahead != quote && lexer->lookahead != '\\'
   ) {
     advance(lexer);
     any = true;
@@ -146,66 +159,62 @@ static bool short_text(TSLexer *lexer, enum Token token) {
   return any && emit(lexer, token);
 }
 
-static uint32_t
-take_long_bracket(TSLexer *lexer, int32_t bracket, uint32_t expected_width) {
-  if (lexer->lookahead != bracket) return 0;
-  advance(lexer);
+static uint32_t long_bracket_width(TSLexer *lexer) {
   uint32_t width = 2;
-  while (lexer->lookahead == '=') {
-    advance(lexer);
-    ++width;
-  }
-  if (
-    lexer->lookahead != bracket || (expected_width && width != expected_width)
-  )
-    return 0;
-  advance(lexer);
+  while (take_char(lexer, '=')) ++width;
   return width;
 }
 
+static uint32_t take_long_open(TSLexer *lexer) {
+  if (!take_char(lexer, '[')) return 0;
+  uint32_t width = long_bracket_width(lexer);
+  return take_char(lexer, '[') ? width : 0;
+}
+
+static bool take_long_close(TSLexer *lexer, uint32_t width) {
+  return take_char(lexer, ']') &&
+    long_bracket_width(lexer) == width &&
+    take_char(lexer, ']');
+}
+
 static bool take_comment_prefix(TSLexer *lexer) {
-  advance(lexer);
-  if (lexer->lookahead != '-') return false;
-  advance(lexer);
-  return true;
+  return take_char(lexer, '-') && take_char(lexer, '-');
 }
 
 static void skip_line(TSLexer *lexer) {
-  while (
-    !lexer->eof(lexer) && lexer->lookahead != '\n' && lexer->lookahead != '\r'
-  )
+  while (!at_line_end(lexer)) advance(lexer);
+}
+
+static void look_past_keyword_prefix(TSLexer *lexer) {
+  size_t first = 0;
+  size_t last = sizeof(LUA_KEYWORDS) / sizeof(LUA_KEYWORDS[0]) - 1;
+  for (size_t i = 0; lexer->lookahead > 0; ++i) {
+    int32_t c = lexer->lookahead;
+    if (c < LUA_KEYWORDS[first][i] || c > LUA_KEYWORDS[last][i]) return;
+    while (LUA_KEYWORDS[first][i] < c) ++first;
+    if (LUA_KEYWORDS[first][i] != c) return;
+    while (LUA_KEYWORDS[last][i] > c) --last;
     advance(lexer);
+  }
 }
 
 static void look_past_token_start(TSLexer *lexer) {
   int32_t c = lexer->lookahead;
-  if (letter(c) || c == '_') {
-    do {
-      advance(lexer);
-    } while (
-      letter(lexer->lookahead) ||
-      decimal(lexer->lookahead) ||
-      lexer->lookahead == '_'
-    );
-  } else if (c == '[') {
-    take_long_bracket(lexer, '[', 0);
-  } else if (!lexer->eof(lexer)) {
+  if (identifier_start(c)) {
+    look_past_keyword_prefix(lexer);
+  } else if (ascii_in(c, ".[<>=~:/")) {
     advance(lexer);
-    if (c == '.' && lexer->lookahead == '.') advance(lexer);
+    if (c == '.') take_char(lexer, '.');
   }
 }
 
 static void
 scan_to_long_close(TSLexer *lexer, uint32_t width, bool mark_content) {
-  while (lexer->lookahead != 0 || !lexer->eof(lexer)) {
-    if (lexer->lookahead == ']') {
-      if (mark_content) lexer->mark_end(lexer);
-      if (take_long_bracket(lexer, ']', width)) return;
-    } else {
-      advance(lexer);
-    }
+  for (;;) {
+    while (lexer->lookahead != ']' && !at_eof(lexer)) advance(lexer);
+    if (mark_content) lexer->mark_end(lexer);
+    if (lexer->lookahead != ']' || take_long_close(lexer, width)) return;
   }
-  if (mark_content) lexer->mark_end(lexer);
 }
 
 static uint32_t look_past_comments(TSLexer *lexer, uint32_t width) {
@@ -219,14 +228,14 @@ static uint32_t look_past_comments(TSLexer *lexer, uint32_t width) {
       return remaining;
     }
     if (!take_comment_prefix(lexer)) return remaining;
-    width = take_long_bracket(lexer, '[', 0);
+    width = take_long_open(lexer);
     if (width) ++remaining;
   }
 }
 
 static bool comment(TSLexer *lexer, Scanner *state, const bool *valid) {
   if (!take_comment_prefix(lexer)) return false;
-  uint32_t width = take_long_bracket(lexer, '[', 0);
+  uint32_t width = take_long_open(lexer);
   if (!width) {
     if (!valid[SHORT_COMMENT]) return false;
     skip_line(lexer);
@@ -244,8 +253,8 @@ static bool comment(TSLexer *lexer, Scanner *state, const bool *valid) {
 }
 
 static bool long_body(TSLexer *lexer, Scanner *state, const bool *valid) {
-  if (lexer->eof(lexer)) return false;
-  if (take_long_bracket(lexer, ']', state->delimiter_width)) {
+  if (at_eof(lexer)) return false;
+  if (take_long_close(lexer, state->delimiter_width)) {
     if (!valid[LONG_BRACKET_CLOSE]) return false;
     state->delimiter_width = 0;
     return emit(lexer, LONG_BRACKET_CLOSE);
@@ -311,14 +320,11 @@ bool tree_sitter_lua_external_scanner_scan(
     } while (space(lexer->lookahead));
     return emit(lexer, SPACE);
   }
-  if (valid[CONCAT] && lexer->lookahead == '.') {
-    advance(lexer);
-    if (lexer->lookahead != '.') return false;
-    advance(lexer);
-    return lexer->lookahead != '.' && emit(lexer, CONCAT);
-  }
-  if (valid[GREATER] && lexer->lookahead == '>') {
-    advance(lexer);
+  if (valid[CONCAT] && take_char(lexer, '.'))
+    return take_char(lexer, '.') &&
+      lexer->lookahead != '.' &&
+      emit(lexer, CONCAT);
+  if (valid[GREATER] && take_char(lexer, '>')) {
     return lexer->lookahead != '=' &&
       lexer->lookahead != '>' &&
       emit(lexer, GREATER);
@@ -330,7 +336,7 @@ bool tree_sitter_lua_external_scanner_scan(
   )
     return comment(lexer, state, valid);
   if (lexer->lookahead == '[' && valid[LONG_BRACKET_OPEN]) {
-    uint32_t width = take_long_bracket(lexer, '[', 0);
+    uint32_t width = take_long_open(lexer);
     if (!width) return false;
     state->delimiter_width = width;
     return emit(lexer, LONG_BRACKET_OPEN);

@@ -109,6 +109,22 @@ for (const { name, initial, edits } of [
     edits: [{ index: 25, removed: "", inserted: ">", hasError: false }],
   },
   {
+    name: "an index after a long comment becomes a long string argument and back",
+    initial: "return t--[[c]][k]",
+    edits: [
+      { index: 16, removed: "k", inserted: "=[k]=", hasError: false },
+      { index: 16, removed: "=[k]=", inserted: "k", hasError: false },
+    ],
+  },
+  {
+    name: "splitting a name after a long comment turns the next call into an operand",
+    initial: "x = a--[[c]] order()",
+    edits: [
+      { index: 15, removed: "", inserted: " ", hasError: false },
+      { index: 15, removed: " ", inserted: "", hasError: false },
+    ],
+  },
+  {
     name: "a parameter inserted after a long comment extends the existing name list",
     initial: "function f(a--[[]]) end",
     edits: [{ index: 18, removed: "", inserted: ",b", hasError: false }],
@@ -174,3 +190,41 @@ for (const { name, initial, edits } of [
     }
   });
 }
+
+test("edits beyond the token prefix leave the preceding long comment body unread", () => {
+  for (const [source, removed, inserted] of [
+    ["--[[notes]]\nfunctionality = 1", "ity", "ism"],
+    ["--[[notes]]\nformat = 1", "at", "ula"],
+    ['f--[[notes]]"arg"', "a", "b"],
+    ["f--[[notes]][==[arg]==]", "a", "b"],
+  ]) {
+    const parser = createParser();
+    const next = source.replace(removed, inserted);
+    const start = source.indexOf(removed);
+    const end = start + removed.length;
+    const tree = parser.parse(source);
+    tree.edit({
+      startIndex: start,
+      oldEndIndex: end,
+      newEndIndex: start + inserted.length,
+      startPosition: point(source, start),
+      oldEndPosition: point(source, end),
+      newEndPosition: point(next, start + inserted.length),
+    });
+    let earliestRead = next.length;
+    const edited = parser.parse((index) => {
+      earliestRead = Math.min(earliestRead, index);
+      return next.slice(index);
+    }, tree);
+    assert.ok(
+      earliestRead >= source.indexOf("]]"),
+      `${source}: read at ${earliestRead}`,
+    );
+    assert.equal(edited.rootNode.hasError, false, next);
+    assert.deepEqual(
+      snapshot(edited.rootNode),
+      snapshot(createParser().parse(next).rootNode),
+      next,
+    );
+  }
+});
