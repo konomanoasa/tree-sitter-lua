@@ -1,25 +1,4 @@
 ==================
-Empty chunk has no statements
-==================
-
----
-
-(chunk)
-
-==================
-Return owns its numeral and source ranges
-:cst
-==================
-return 1
----
-0:0 - 0:8   chunk
-0:0 - 0:8     return_statement
-0:0 - 0:6       "return"
-0:7 - 0:8       values: expression_list
-0:7 - 0:8         number
-0:7 - 0:8           decimal_digits `1`
-
-==================
 Shebang and following length expression keep their file positions
 :cst
 ==================
@@ -37,26 +16,85 @@ return #t
 1:8  - 1:9            operand: identifier `t`
 
 ==================
+Empty chunk has no statements
+==================
+
+---
+
+(chunk)
+
+==================
 A first hash line without an exclamation mark is a complete file
 ==================
 # metadata
 ---
 
-(chunk (hash_line))
+(chunk
+  (hash_line))
 
 ==================
 Indentation before the hash prevents a file header
-:error
 ==================
  #!/usr/bin/env lua
 return 1
 ---
 
+(chunk
+  issue: (syntax_issue
+    (invalid_syntax
+      (expression_statement
+        (binary_expression
+          left: (binary_expression
+            left: (binary_expression
+              left: (unary_expression
+                issue: (syntax_issue
+                  (invalid_syntax
+                    (invalid_character)))
+                issue: (syntax_issue
+                  (invalid_syntax
+                    (missing_expression))))
+              right: (identifier))
+            right: (identifier))
+          right: (identifier)))))
+  (identifier)
+  issue: (syntax_issue
+    (invalid_syntax
+      (missing_statement_continuation)))
+  (return_statement
+    values: (expression_list
+      (number
+        (decimal_digits)))))
+
+==================
+Return owns its numeral and source ranges
+:cst
+==================
+return 1
+---
+
+0:0 - 0:8   chunk
+0:0 - 0:8     return_statement
+0:0 - 0:6       "return"
+0:7 - 0:8       values: expression_list
+0:7 - 0:8         number
+0:7 - 0:8           decimal_digits `1`
+
 ==================
 A comment before the hash prevents a file header on the next line
-:error
 ==================
 -- comment
 # ignored
 return 1
 ---
+
+(chunk
+  (short_comment)
+  issue: (syntax_issue
+    (invalid_syntax
+      (expression_statement
+        (unary_expression
+          operand: (identifier)))))
+  (return_statement
+    values: (expression_list
+      (number
+        (decimal_digits)))))

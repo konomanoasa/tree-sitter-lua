@@ -88,20 +88,65 @@ function tokenHeader({ externals, reserved, rules }) {
   ].join("\n");
 }
 
-export function generateParsers(outputRoot = root) {
-  const src = join(outputRoot, "src");
-  mkdirSync(src, { recursive: true });
+// The CLI includes inner fields in an inherited outer field when it derives
+// node types through a hidden rule. Give each visible child its innermost
+// field explicitly in the grammar used for node-type inference.
+function grammarForNodeTypes(grammar) {
+  const rules = { ...grammar.rules };
+  function bind(rule, field) {
+    if (rule.type === "FIELD") return bind(rule.content, rule.name);
+    if (field && rule.type === "SYMBOL" && rule.name.startsWith("_")) {
+      const definition = grammar.rules[rule.name];
+      if (!definition) return rule;
+      const name = `${rule.name}__field_${field}`;
+      if (!Object.hasOwn(rules, name)) {
+        // Reserve the symbol before descending through a recursive rule.
+        rules[name] = rule;
+        rules[name] = bind(definition, field);
+      }
+      return { type: "SYMBOL", name };
+    }
+    if (rule.members)
+      return {
+        ...rule,
+        members: rule.members.map((part) => bind(part, field)),
+      };
+    if (
+      rule.content &&
+      !["ALIAS", "TOKEN", "IMMEDIATE_TOKEN"].includes(rule.type)
+    )
+      return { ...rule, content: bind(rule.content, field) };
+    return field && rule.type !== "BLANK"
+      ? { type: "FIELD", name: field, content: rule }
+      : rule;
+  }
+  for (const [name, rule] of Object.entries(grammar.rules))
+    rules[name] = bind(rule, undefined);
+  return { ...grammar, rules };
+}
+
+function generateFrom(input, src, ...options) {
   const result = runTreeSitter(
-    ["generate", join(root, "grammar.js"), "--abi", "latest", "--output", src],
+    ["generate", input, "--abi", "latest", "--output", src, ...options],
     {
       stdio: "inherit",
     },
   );
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error("Parser generation failed.");
+}
 
+export function generateParsers(outputRoot = root) {
+  using scratch = mkdtempDisposableSync(join(tmpdir(), "lua-generate-"));
+  const src = join(scratch.path, "src");
+  generateFrom(join(root, "grammar.js"), src);
   const grammar = JSON.parse(readFileSync(join(src, "grammar.json"), "utf8"));
+  const input = join(scratch.path, "fields.json");
+  writeFileSync(input, JSON.stringify(grammarForNodeTypes(grammar)));
+  generateFrom(input, scratch.path, "--no-parser");
+  cpSync(join(scratch.path, "node-types.json"), join(src, "node-types.json"));
   writeFileSync(join(src, "tokens.h"), tokenHeader(grammar));
+  cpSync(src, join(outputRoot, "src"), { recursive: true });
 }
 
 function testCorpus(args) {

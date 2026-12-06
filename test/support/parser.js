@@ -22,3 +22,27 @@ export function snapshot(node) {
     ]),
   ];
 }
+
+export function hasSyntaxProblem(node) {
+  return node.hasError || node.descendantsOfType("syntax_issue").length > 0;
+}
+
+export function retainedStructure(node, field = null) {
+  if (node.isMissing) return [];
+  const children = node.children.flatMap((child, index) =>
+    retainedStructure(child, node.fieldNameForChild(index)),
+  );
+  if (node.isError) return children;
+  return [
+    [
+      field,
+      node.type,
+      node.isNamed,
+      node.startIndex,
+      node.endIndex,
+      node.startPosition,
+      node.endPosition,
+      children,
+    ],
+  ];
+}

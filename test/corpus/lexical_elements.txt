@@ -40,36 +40,6 @@ return 0x1.fp2, .5e-3, 3., 0X.8P+1
 0:33 - 0:34             decimal_digits `1`
 
 ==================
-An exponent marker before digits is distinct from a hexadecimal digit or identifier
-==================
-return 12E34, 0x1e2, E34, p2
----
-
-(chunk (return_statement values: (expression_list (number (decimal_digits) (exponent_part (decimal_digits))) (number (hex_digits)) (identifier) (identifier))))
-
-==================
-Exponent requires a digit
-:error
-==================
-return 0x1p
----
-
-==================
-Numeral cannot end immediately before a concatenation operator
-:error
-==================
-return 1..2
----
-
-==================
-Keywords have identifier boundaries
-==================
-return returning, nil, true, false
----
-
-(chunk (return_statement values: (expression_list (identifier) (nil) (true) (false))))
-
-==================
 Initial UTF-8 BOM is outside the source range of the first leaf
 :cst
 ==================
@@ -82,3 +52,66 @@ Initial UTF-8 BOM is outside the source range of the first leaf
 0:10 - 0:11       values: expression_list
 0:10 - 0:11         number
 0:10 - 0:11           decimal_digits `1`
+
+==================
+Exponent requires a digit
+==================
+return 0x1p
+---
+
+(chunk
+  (return_statement
+    values: (expression_list
+      (number
+        (hex_digits)
+        (exponent_part
+          issue: (syntax_issue
+            (incomplete_syntax
+              (missing_digits))))))))
+
+==================
+Numeral cannot end immediately before a concatenation operator
+==================
+return 1..2
+---
+
+(chunk
+  (return_statement
+    values: (expression_list
+      (number
+        (decimal_digits)
+        issue: (syntax_issue
+          (invalid_syntax
+            (invalid_number_suffix)))))))
+
+==================
+An exponent marker before digits is distinct from a hexadecimal digit or identifier
+==================
+return 12E34, 0x1e2, E34, p2
+---
+
+(chunk
+  (return_statement
+    values: (expression_list
+      (number
+        (decimal_digits)
+        (exponent_part
+          (decimal_digits)))
+      (number
+        (hex_digits))
+      (identifier)
+      (identifier))))
+
+==================
+Keywords have identifier boundaries
+==================
+return returning, nil, true, false
+---
+
+(chunk
+  (return_statement
+    values: (expression_list
+      (identifier)
+      (nil)
+      (true)
+      (false))))

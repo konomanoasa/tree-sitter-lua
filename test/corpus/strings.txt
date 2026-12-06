@@ -4,7 +4,32 @@ Only brackets of the opening level close a long string
 return [=[a]]b]=], [[]]
 ---
 
-(chunk (return_statement values: (expression_list (long_string (long_bracket_open) (string_content) (long_bracket_close)) (long_string (long_bracket_open) (long_bracket_close)))))
+(chunk
+  (return_statement
+    values: (expression_list
+      (long_string
+        (long_bracket_open)
+        (string_content)
+        (long_bracket_close))
+      (long_string
+        (long_bracket_open)
+        (long_bracket_close)))))
+
+==================
+Long string must have a matching close
+==================
+return [==[x]=]
+---
+
+(chunk
+  (return_statement
+    values: (expression_list
+      (long_string
+        (long_bracket_open)
+        (string_content)
+        issue: (syntax_issue
+          (incomplete_syntax
+            (missing_long_bracket_close)))))))
 
 ==================
 A mismatched close can share its last bracket with the true close
@@ -12,7 +37,13 @@ A mismatched close can share its last bracket with the true close
 return [=[x]===]=]
 ---
 
-(chunk (return_statement values: (expression_list (long_string (long_bracket_open) (string_content) (long_bracket_close)))))
+(chunk
+  (return_statement
+    values: (expression_list
+      (long_string
+        (long_bracket_open)
+        (string_content)
+        (long_bracket_close)))))
 
 ==================
 Escapes keep their source spans and quotes delimit short strings
@@ -21,7 +52,17 @@ return 'a\x00\255\u{7fffffff}\z
  b'
 ---
 
-(chunk (return_statement values: (expression_list (short_string (string_content) (escape_sequence) (escape_sequence) (escape_sequence value: (code_point)) (escape_sequence) (string_content)))))
+(chunk
+  (return_statement
+    values: (expression_list
+      (short_string
+        (string_content)
+        (escape_sequence)
+        (escape_sequence)
+        (escape_sequence
+          value: (code_point))
+        (escape_sequence)
+        (string_content)))))
 
 ==================
 Unicode escapes own the introducer, braces and original digits
@@ -45,36 +86,61 @@ return '\u{0041}'
 
 ==================
 Byte escapes cannot exceed 255
-:error
 ==================
 return "\256"
 ---
 
+(chunk
+  (return_statement
+    values: (expression_list
+      (short_string
+        issue: (syntax_issue
+          (invalid_syntax
+            (escape_out_of_range)))))))
+
 ==================
 Unicode escapes must fit in 31 bits
-:error
 ==================
 return "\u{80000000}"
 ---
 
+(chunk
+  (return_statement
+    values: (expression_list
+      (short_string
+        (escape_sequence
+          issue: (syntax_issue
+            (invalid_syntax
+              (escape_out_of_range))))))))
+
 ==================
 Short strings cannot contain an unescaped newline
-:error
 ==================
 return 'x
 y'
 ---
 
+(chunk
+  (return_statement
+    values: (expression_list
+      (short_string
+        (string_content)
+        issue: (syntax_issue
+          (invalid_syntax
+            (unescaped_line_break)))
+        (string_content)))))
+
 ==================
 Closing quote is required
-:error
 ==================
 return "text
 ---
 
-==================
-Long string must have a matching close
-:error
-==================
-return [==[x]=]
----
+(chunk
+  (return_statement
+    values: (expression_list
+      (short_string
+        (string_content)
+        issue: (syntax_issue
+          (incomplete_syntax
+            (missing_string_close)))))))

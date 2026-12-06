@@ -1,54 +1,16 @@
 ==================
-Leading and postfix attributes belong to different owners
-==================
-local <const> a, b<close> = 1,t
----
-
-(chunk (local_declaration names: (attribute_name_list attribute: (attribute name: (identifier)) (attributed_name name: (identifier)) (attributed_name name: (identifier) attribute: (attribute name: (identifier)))) values: (expression_list (number (decimal_digits)) (identifier))))
-
-==================
-Global lists and collective declarations retain distinct forms
-==================
-global x, y <const>; global<const> *
----
-
-(chunk (global_declaration names: (attribute_name_list (attributed_name name: (identifier)) (attributed_name name: (identifier) attribute: (attribute name: (identifier))))) (empty_statement) (global_declaration attribute: (attribute name: (identifier))))
-
-==================
-Close is a local attribute
-:error
-==================
-global x<close>
----
-
-==================
-Unknown attribute names are rejected
-:error
-==================
-local a<readonly>
----
-
-==================
-Reserved words cannot name a variable
-:error
-==================
-local global = 1
----
-
-==================
 Attribute spellings are ordinary identifiers outside angle brackets
 ==================
 local close, const
 ---
 
-(chunk (local_declaration names: (attribute_name_list (attributed_name name: (identifier)) (attributed_name name: (identifier)))))
-
-==================
-Greater-or-equal cannot be split into an attribute close and initializer
-:error
-==================
-local x<const>=1
----
+(chunk
+  (local_declaration
+    names: (attribute_name_list
+      (attributed_name
+        name: (identifier))
+      (attributed_name
+        name: (identifier)))))
 
 ==================
 Whitespace separates the attribute closer from an initializer
@@ -56,21 +18,206 @@ Whitespace separates the attribute closer from an initializer
 local x<const> =1
 ---
 
-(chunk (local_declaration names: (attribute_name_list (attributed_name name: (identifier) attribute: (attribute name: (identifier)))) values: (expression_list (number (decimal_digits)))))
+(chunk
+  (local_declaration
+    names: (attribute_name_list
+      (attributed_name
+        name: (identifier)
+        attribute: (attribute
+          name: (identifier))))
+    values: (expression_list
+      (number
+        (decimal_digits)))))
+
+==================
+Leading and postfix attributes belong to different owners
+==================
+local <const> a, b<close> = 1,t
+---
+
+(chunk
+  (local_declaration
+    names: (attribute_name_list
+      attribute: (attribute
+        name: (identifier))
+      (attributed_name
+        name: (identifier))
+      (attributed_name
+        name: (identifier)
+        attribute: (attribute
+          name: (identifier))))
+    values: (expression_list
+      (number
+        (decimal_digits))
+      (identifier))))
+
+==================
+Close is a local attribute
+==================
+global x<close>
+---
+
+(chunk
+  (global_declaration
+    names: (attribute_name_list
+      (attributed_name
+        name: (identifier)
+        attribute: (attribute
+          issue: (syntax_issue
+            (invalid_syntax
+              (disallowed_attribute
+                (identifier)))))))))
+
+==================
+Unknown attribute names are rejected
+==================
+local a<readonly>
+---
+
+(chunk
+  (local_declaration
+    names: (attribute_name_list
+      (attributed_name
+        name: (identifier)
+        attribute: (attribute
+          issue: (syntax_issue
+            (invalid_syntax
+              (unknown_attribute
+                (identifier)))))))))
+
+==================
+Greater-or-equal cannot be split into an attribute close and initializer
+==================
+local x<const>=1
+---
+
+(chunk
+  (local_declaration
+    names: (attribute_name_list
+      (attributed_name
+        name: (identifier)
+        attribute: (attribute
+          name: (identifier)
+          issue: (syntax_issue
+            (invalid_syntax
+              (invalid_attribute_close)))))))
+  issue: (syntax_issue
+    (invalid_syntax
+      (expression_statement
+        (number
+          (decimal_digits))))))
+
+==================
+A leading close attribute applies to otherwise unannotated names
+==================
+local <close> a, b
+---
+
+(chunk
+  (local_declaration
+    names: (attribute_name_list
+      attribute: (attribute
+        name: (identifier))
+      (attributed_name
+        name: (identifier))
+      issue: (syntax_issue
+        (invalid_syntax
+          (duplicate_close_attribute
+            (attributed_name
+              name: (identifier))))))))
+
+==================
+Global lists and collective declarations retain distinct forms
+==================
+global x, y <const>; global<const> *
+---
+
+(chunk
+  (global_declaration
+    names: (attribute_name_list
+      (attributed_name
+        name: (identifier))
+      (attributed_name
+        name: (identifier)
+        attribute: (attribute
+          name: (identifier)))))
+  (empty_statement)
+  (global_declaration
+    attribute: (attribute
+      name: (identifier))))
+
+==================
+Reserved words cannot name a variable
+==================
+local global = 1
+---
+
+(chunk
+  (local_declaration
+    names: (attribute_name_list
+      (attributed_name
+        issue: (syntax_issue
+          (invalid_syntax
+            (reserved_name)))))
+    values: (expression_list
+      (number
+        (decimal_digits)))))
 
 ==================
 A local declaration cannot contain two names marked for closing
-:error
 ==================
 local a<close>, b, c<close>
 ---
 
+(chunk
+  (local_declaration
+    names: (attribute_name_list
+      (attributed_name
+        name: (identifier)
+        attribute: (attribute
+          name: (identifier)))
+      (attributed_name
+        name: (identifier))
+      (attributed_name
+        name: (identifier)
+        attribute: (attribute
+          issue: (syntax_issue
+            (invalid_syntax
+              (duplicate_close_attribute
+                (identifier)))))))))
+
 ==================
-A leading close attribute applies to otherwise unannotated names
-:error
+Initializers and postfix attributes retain function as a reserved variable name
 ==================
-local <close> a, b
+local function = 1
+global function<const>, value = 2, 3
 ---
+
+(chunk
+  (local_declaration
+    names: (attribute_name_list
+      (attributed_name
+        issue: (syntax_issue
+          (invalid_syntax
+            (reserved_name)))))
+    values: (expression_list
+      (number
+        (decimal_digits))))
+  (global_declaration
+    names: (attribute_name_list
+      (attributed_name
+        issue: (syntax_issue
+          (invalid_syntax
+            (reserved_name)))
+        attribute: (attribute
+          name: (identifier)))
+      (attributed_name
+        name: (identifier)))
+    values: (expression_list
+      (number
+        (decimal_digits))
+      (number
+        (decimal_digits)))))
 
 ==================
 Postfix const overrides a leading close on individual names
@@ -78,4 +225,18 @@ Postfix const overrides a leading close on individual names
 local <close> a<const>, b, c<const>
 ---
 
-(chunk (local_declaration names: (attribute_name_list attribute: (attribute name: (identifier)) (attributed_name name: (identifier) attribute: (attribute name: (identifier))) (attributed_name name: (identifier)) (attributed_name name: (identifier) attribute: (attribute name: (identifier))))))
+(chunk
+  (local_declaration
+    names: (attribute_name_list
+      attribute: (attribute
+        name: (identifier))
+      (attributed_name
+        name: (identifier)
+        attribute: (attribute
+          name: (identifier)))
+      (attributed_name
+        name: (identifier))
+      (attributed_name
+        name: (identifier)
+        attribute: (attribute
+          name: (identifier))))))

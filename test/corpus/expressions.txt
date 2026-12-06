@@ -4,7 +4,21 @@ Exponentiation binds above unary minus and accepts a unary exponent
 return -2^2, 2^-3
 ---
 
-(chunk (return_statement values: (expression_list (unary_expression operand: (binary_expression left: (number (decimal_digits)) right: (number (decimal_digits)))) (binary_expression left: (number (decimal_digits)) right: (unary_expression operand: (number (decimal_digits)))))))
+(chunk
+  (return_statement
+    values: (expression_list
+      (unary_expression
+        operand: (binary_expression
+          left: (number
+            (decimal_digits))
+          right: (number
+            (decimal_digits))))
+      (binary_expression
+        left: (number
+          (decimal_digits))
+        right: (unary_expression
+          operand: (number
+            (decimal_digits)))))))
 
 ==================
 Concatenation associates right and subtraction associates left
@@ -12,38 +26,19 @@ Concatenation associates right and subtraction associates left
 return a .. b .. c, a-b-c
 ---
 
-(chunk (return_statement values: (expression_list (binary_expression left: (identifier) right: (binary_expression left: (identifier) right: (identifier))) (binary_expression left: (binary_expression left: (identifier) right: (identifier)) right: (identifier)))))
-
-==================
-Method call takes a table and chains field and index selection
-==================
-return t:m{1}.x[i]
----
-
-(chunk (return_statement values: (expression_list (index_expression table: (field_expression table: (function_call function: (identifier) method: (identifier) arguments: (arguments (table_constructor (field_list (table_field value: (number (decimal_digits))))))) field: (identifier)) index: (identifier)))))
-
-==================
-Parenthesized calls can use a string argument without parentheses
-==================
-return (f)("x")'y'
----
-
-(chunk (return_statement values: (expression_list (function_call function: (function_call function: (parenthesized_expression (identifier)) arguments: (arguments (expression_list (short_string (string_content))))) arguments: (arguments (short_string (string_content)))))))
-
-==================
-Table fields preserve explicit keys, positional values, and trailing separators
-==================
-return {name = true; [k] = v, ... ,}
----
-
-(chunk (return_statement values: (expression_list (table_constructor (field_list (table_field key: (identifier) value: (true)) (table_field key: (identifier) value: (identifier)) (table_field value: (vararg_expression)))))))
-
-==================
-An operator keyword cannot serve as a field name
-:error
-==================
-return a.and
----
+(chunk
+  (return_statement
+    values: (expression_list
+      (binary_expression
+        left: (identifier)
+        right: (binary_expression
+          left: (identifier)
+          right: (identifier)))
+      (binary_expression
+        left: (binary_expression
+          left: (identifier)
+          right: (identifier))
+        right: (identifier)))))
 
 ==================
 Whitespace separates a numeral from concatenation
@@ -51,21 +46,14 @@ Whitespace separates a numeral from concatenation
 return 1 .. 2
 ---
 
-(chunk (return_statement values: (expression_list (binary_expression left: (number (decimal_digits)) right: (number (decimal_digits))))))
-
-==================
-A numeral cannot run into an operator keyword
-:error
-==================
-return 1and true
----
-
-==================
-Vararg punctuation cannot be split into concatenation and a fractional numeral
-:error
-==================
-return a...5
----
+(chunk
+  (return_statement
+    values: (expression_list
+      (binary_expression
+        left: (number
+          (decimal_digits))
+        right: (number
+          (decimal_digits))))))
 
 ==================
 Concatenation can precede a separate vararg expression
@@ -73,4 +61,205 @@ Concatenation can precede a separate vararg expression
 return a .. ...
 ---
 
-(chunk (return_statement values: (expression_list (binary_expression left: (identifier) right: (vararg_expression)))))
+(chunk
+  (return_statement
+    values: (expression_list
+      (binary_expression
+        left: (identifier)
+        right: (vararg_expression)))))
+
+==================
+Vararg punctuation cannot be split into concatenation and a fractional numeral
+==================
+return a...5
+---
+
+(chunk
+  (return_statement
+    values: (expression_list
+      (identifier)))
+  issue: (syntax_issue
+    (invalid_syntax
+      (expression_statement
+        (vararg_expression))))
+  issue: (syntax_issue
+    (invalid_syntax
+      (expression_statement
+        (number
+          (decimal_digits))))))
+
+==================
+Method call takes a table and chains field and index selection
+==================
+return t:m{1}.x[i]
+---
+
+(chunk
+  (return_statement
+    values: (expression_list
+      (index_expression
+        table: (field_expression
+          table: (function_call
+            function: (identifier)
+            method: (identifier)
+            arguments: (arguments
+              (table_constructor
+                (field_list
+                  (table_field
+                    value: (number
+                      (decimal_digits)))))))
+          field: (identifier))
+        index: (identifier)))))
+
+==================
+Parenthesized calls can use a string argument without parentheses
+==================
+return (f)("x")'y'
+---
+
+(chunk
+  (return_statement
+    values: (expression_list
+      (function_call
+        function: (function_call
+          function: (parenthesized_expression
+            (identifier))
+          arguments: (arguments
+            (expression_list
+              (short_string
+                (string_content)))))
+        arguments: (arguments
+          (short_string
+            (string_content)))))))
+
+==================
+Equality inside an index continues the key instead of closing the bracket
+==================
+t[a == b] = x[c==d]
+---
+
+(chunk
+  (assignment_statement
+    variables: (variable_list
+      (index_expression
+        table: (identifier)
+        index: (binary_expression
+          left: (identifier)
+          right: (identifier))))
+    values: (expression_list
+      (index_expression
+        table: (identifier)
+        index: (binary_expression
+          left: (identifier)
+          right: (identifier))))))
+
+==================
+Table fields preserve explicit keys, positional values, and trailing separators
+==================
+return {name = true; [k] = v, ... ,}
+---
+
+(chunk
+  (return_statement
+    values: (expression_list
+      (table_constructor
+        (field_list
+          (table_field
+            key: (identifier)
+            value: (true))
+          (table_field
+            key: (identifier)
+            value: (identifier))
+          (table_field
+            value: (vararg_expression)))))))
+
+==================
+An operator keyword cannot serve as a field name
+==================
+return a.and
+---
+
+(chunk
+  (return_statement
+    values: (expression_list
+      (field_expression
+        table: (identifier)
+        issue: (syntax_issue
+          (incomplete_syntax
+            (reserved_name)))))))
+
+==================
+A numeral cannot run into an operator keyword
+==================
+return 1and true
+---
+
+(chunk
+  (return_statement
+    values: (expression_list
+      (number
+        (decimal_digits)
+        issue: (syntax_issue
+          (invalid_syntax
+            (invalid_number_suffix))))))
+  issue: (syntax_issue
+    (invalid_syntax
+      (expression_statement
+        (true)))))
+
+==================
+Lexical errors in a block and a call keep the following assignment and leading decimal
+==================
+do a! f(@) x=t.1 end
+---
+
+(chunk
+  (do_statement
+    body: (block
+      (identifier)
+      issue: (syntax_issue
+        (invalid_syntax
+          (invalid_character)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_statement_continuation)))
+      (function_call
+        function: (identifier)
+        arguments: (arguments
+          issue: (syntax_issue
+            (invalid_syntax
+              (invalid_character)))))
+      (assignment_statement
+        variables: (variable_list
+          (identifier))
+        values: (expression_list
+          (identifier)))
+      issue: (syntax_issue
+        (invalid_syntax
+          (expression_statement
+            (number
+              (decimal_digits))))))))
+
+==================
+Logical keywords in argument and return lists keep their operands or mark a reserved value
+==================
+f(and, x or, y)
+return or z, and;
+---
+
+(chunk
+  (function_call
+    function: (identifier)
+    arguments: (arguments
+      (expression_list
+        issue: (syntax_issue (invalid_syntax (reserved_name)))
+        (binary_expression
+          left: (identifier)
+          issue: (syntax_issue (invalid_syntax (missing_expression))))
+        (identifier))))
+  (return_statement
+    values: (expression_list
+      (binary_expression
+        issue: (syntax_issue (invalid_syntax (missing_expression)))
+        right: (identifier))
+      issue: (syntax_issue (invalid_syntax (reserved_name))))))

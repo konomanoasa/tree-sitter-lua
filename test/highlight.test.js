@@ -6,7 +6,7 @@ import { test } from "node:test";
 import lua from "@konomanoasa/tree-sitter-lua";
 import Parser from "tree-sitter";
 import { root, runTreeSitter } from "../scripts/tree-sitter.js";
-import { createParser } from "./support/parser.js";
+import { createParser, hasSyntaxProblem } from "./support/parser.js";
 
 const query = new Parser.Query(lua, lua.HIGHLIGHTS_QUERY);
 
@@ -29,16 +29,16 @@ test("final captures distinguish method roles, computed keys, strings, and comme
     ["return", "keyword.return"],
     [" "],
     ["{", "punctuation.bracket"],
-    ["x", "variable.member"],
+    ["x", "property"],
     ["=", "operator"],
-    ['"', "string"],
+    ['"', "punctuation.delimiter"],
     ["--", "string"],
     ["\\n", "string.escape"],
     ["\\u", "string.escape"],
     ["{", "string.escape"],
     ["0041", "string.escape"],
     ["}", "string.escape"],
-    ['"', "string"],
+    ['"', "punctuation.delimiter"],
     [",", "punctuation.delimiter"],
     ["[", "punctuation.bracket"],
     ["x", "variable"],
@@ -77,9 +77,9 @@ test("final captures distinguish method roles, computed keys, strings, and comme
     ["t", "variable"],
     [".", "punctuation.delimiter"],
     ["f", "function.call"],
-    ["[=[", "string"],
+    ["[=[", "punctuation.delimiter"],
     ["body", "string"],
-    ["]=]", "string"],
+    ["]=]", "punctuation.delimiter"],
   ];
   const source = parts.map(([text]) => text).join("");
   const root = createParser().parse(source).rootNode;
@@ -108,9 +108,10 @@ test("incomplete syntax highlights only leaves present in the source", () => {
     ["do f()", "f", "function.call"],
     ["function () end", "function", "keyword.function"],
     ["::target", "target", "label"],
+    ["goto break", "break", "keyword.repeat"],
   ]) {
     const root = parser.parse(source).rootNode;
-    assert.ok(root.hasError, source);
+    assert.ok(hasSyntaxProblem(root), source);
     const captures = query.captures(root);
     assert.ok(
       captures.some(
@@ -127,6 +128,16 @@ test("incomplete syntax highlights only leaves present in the source", () => {
       assert.equal(node.text, source.slice(node.startIndex, node.endIndex));
     }
   }
+});
+
+test("a missing method name keeps its receiver highlighted as a variable", () => {
+  const root = createParser().parse("t:()").rootNode;
+  assert.equal(root.descendantsOfType("missing_name").length, 1);
+  const captures = query.captures(root).filter(({ node }) => node.text === "t");
+  assert.deepEqual(
+    captures.map(({ name }) => name),
+    ["variable"],
+  );
 });
 
 test("the CLI accepts every highlight capture in the Lua query", (t) => {

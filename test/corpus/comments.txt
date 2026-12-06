@@ -4,7 +4,15 @@ Long comment ends at matching level before return
 --[=[a]]b]=] return 1
 ---
 
-(chunk (long_comment (long_comment_open) (comment_content) (long_bracket_close)) (return_statement values: (expression_list (number (decimal_digits)))))
+(chunk
+  (long_comment
+    (long_comment_open)
+    (comment_content)
+    (long_bracket_close))
+  (return_statement
+    values: (expression_list
+      (number
+        (decimal_digits)))))
 
 ==================
 Malformed bracket after a comment marker is a line comment
@@ -13,11 +21,22 @@ Malformed bracket after a comment marker is a line comment
 return '--'
 ---
 
-(chunk (short_comment) (return_statement values: (expression_list (short_string (string_content)))))
+(chunk
+  (short_comment)
+  (return_statement
+    values: (expression_list
+      (short_string
+        (string_content)))))
 
 ==================
 A long comment opening cannot fall back to a short comment
-:error
 ==================
 --[=[
 ---
+
+(chunk
+  (long_comment
+    (long_comment_open)
+    issue: (syntax_issue
+      (incomplete_syntax
+        (missing_long_bracket_close)))))

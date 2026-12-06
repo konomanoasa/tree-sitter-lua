@@ -4,7 +4,19 @@ Global function binds a named vararg parameter
 global function f(...args) return args.n end
 ---
 
-(chunk (function_declaration name: (identifier) body: (function_body parameters: (parameters vararg: (vararg_parameter name: (identifier))) body: (block (return_statement values: (expression_list (field_expression table: (identifier) field: (identifier))))))))
+(chunk
+  (function_declaration
+    name: (identifier)
+    body: (function_body
+      parameters: (parameters
+        vararg: (vararg_parameter
+          name: (identifier)))
+      body: (block
+        (return_statement
+          values: (expression_list
+            (field_expression
+              table: (identifier)
+              field: (identifier))))))))
 
 ==================
 Method declaration preserves each table name and the final method name
@@ -12,7 +24,90 @@ Method declaration preserves each table name and the final method name
 function a.b:m(x, ...) return ... end
 ---
 
-(chunk (function_declaration name: (function_name table: (identifier) table: (identifier) method: (identifier)) body: (function_body parameters: (parameters names: (name_list (identifier)) vararg: (vararg_parameter)) body: (block (return_statement values: (expression_list (vararg_expression)))))))
+(chunk
+  (function_declaration
+    name: (function_name
+      table: (identifier)
+      table: (identifier)
+      method: (identifier))
+    body: (function_body
+      parameters: (parameters
+        names: (name_list
+          (identifier))
+        vararg: (vararg_parameter))
+      body: (block
+        (return_statement
+          values: (expression_list
+            (vararg_expression)))))))
+
+==================
+Global function declaration requires a simple name
+==================
+global function t.f() end
+---
+
+(chunk
+  (function_declaration
+    name: (identifier)
+    issue: (syntax_issue
+      (invalid_syntax
+        (invalid_function_name
+          (identifier))))
+    body: (function_body
+      parameters: (parameters))))
+
+==================
+Named vararg must terminate the parameter list
+==================
+function f(...args,x) end
+---
+
+(chunk
+  (function_declaration
+    name: (function_name
+      name: (identifier))
+    body: (function_body
+      parameters: (parameters
+        vararg: (vararg_parameter
+          name: (identifier))
+        issue: (syntax_issue
+          (invalid_syntax
+            (parameter_after_vararg
+              (identifier))))))))
+
+==================
+A missing receiver retains the field or method and a parameter following a named vararg
+==================
+function .f() end
+function :m(...p t) end
+---
+
+(chunk
+  (function_declaration
+    name: (function_name
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_name)))
+      name: (identifier))
+    body: (function_body
+      parameters: (parameters)))
+  (function_declaration
+    name: (function_name
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_name)))
+      method: (identifier))
+    body: (function_body
+      parameters: (parameters
+        vararg: (vararg_parameter
+          name: (identifier))
+        issue: (syntax_issue
+          (invalid_syntax
+            (missing_separator)))
+        issue: (syntax_issue
+          (invalid_syntax
+            (parameter_after_vararg
+              (identifier))))))))
 
 ==================
 Local function and anonymous expression each own their bodies
@@ -20,18 +115,14 @@ Local function and anonymous expression each own their bodies
 local function f() return function() end end
 ---
 
-(chunk (function_declaration name: (identifier) body: (function_body parameters: (parameters) body: (block (return_statement values: (expression_list (function_expression body: (function_body parameters: (parameters)))))))))
-
-==================
-Global function declaration requires a simple name
-:error
-==================
-global function t.f() end
----
-
-==================
-Named vararg must terminate the parameter list
-:error
-==================
-function f(...args,x) end
----
+(chunk
+  (function_declaration
+    name: (identifier)
+    body: (function_body
+      parameters: (parameters)
+      body: (block
+        (return_statement
+          values: (expression_list
+            (function_expression
+              body: (function_body
+                parameters: (parameters)))))))))

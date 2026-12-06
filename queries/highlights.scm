@@ -19,8 +19,11 @@
   (#not-eq? @constant.builtin ""))
 
 ([
-  (hash_line)
-  (short_comment)
+  (hash_line
+    !issue)
+  (hash_line_content)
+  (short_comment
+    !issue)
   (long_comment_open)
   (comment_content)
 ] @comment
@@ -33,17 +36,20 @@
 ([
   "'"
   "\""
-  (string_content)
   (long_bracket_open)
-] @string
+] @punctuation.delimiter
+  (#not-eq? @punctuation.delimiter ""))
+
+((string_content) @string
   (#not-eq? @string ""))
 
 (long_string
-  (long_bracket_close) @string
-  (#not-eq? @string ""))
+  (long_bracket_close) @punctuation.delimiter
+  (#not-eq? @punctuation.delimiter ""))
 
 ([
   (escape_sequence
+    !issue
     !value)
   (code_point)
 ] @string.escape
@@ -72,6 +78,7 @@
   "repeat"
   "until"
   "while"
+  "break"
   (break_statement)
 ] @keyword.repeat
   (#not-eq? @keyword.repeat ""))
@@ -193,8 +200,8 @@
   (#not-eq? @variable.member ""))
 
 (table_field
-  key: (identifier) @variable.member
-  (#not-eq? @variable.member ""))
+  key: (identifier) @property
+  (#not-eq? @property ""))
 
 (table_field
   "["
@@ -223,6 +230,7 @@
 
 (function_call
   !method
+  !issue
   function: [
     (identifier) @function.call
     (field_expression

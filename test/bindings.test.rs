@@ -25,3 +25,18 @@ fn long_string_function_has_a_name_capture_and_chunk_metadata() {
   }
   assert_eq!(names, ["sample"]);
 }
+
+#[test]
+fn do_statement_has_a_zero_width_missing_end_at_eof() {
+  let mut parser = Parser::new();
+  parser.set_language(&grammar::LANGUAGE.into()).unwrap();
+  let tree = parser.parse("do x=1", None).unwrap();
+  let statement = tree.root_node().named_child(0).unwrap();
+  let issue = statement.child_by_field_name("issue").unwrap();
+  let outcome = issue.named_child(0).unwrap();
+  assert_eq!(issue.kind(), "syntax_issue");
+  assert_eq!(issue.byte_range(), 6..6);
+  assert_eq!(outcome.kind(), "incomplete_syntax");
+  assert_eq!(outcome.named_child(0).unwrap().kind(), "missing_end");
+  assert!(grammar::NODE_TYPES.contains("\"type\": \"syntax_issue\""));
+}
