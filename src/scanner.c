@@ -410,7 +410,6 @@ void tree_sitter_lua_external_scanner_deserialize(
 static const char *const CLAUSE_WORDS[] =
   {"else", "elseif", "end", "until", NULL};
 
-// Keywords that can only begin a statement.
 static const char *const STATEMENT_WORDS[] = {
   "break",
   "for",
@@ -462,8 +461,6 @@ static bool boundary_expected(const bool *valid) {
   return false;
 }
 
-// A reserved word read as a value is followed by EOF, a closer, a separator
-// or a clause keyword.
 static bool reserved_value_end(TSLexer *lexer, bool logical_operator) {
   if (at_eof(lexer) || ascii_in(lexer->lookahead, ",;)]}")) return true;
   if (!identifier_start(lexer->lookahead)) return false;
@@ -476,8 +473,6 @@ static bool reserved_value_end(TSLexer *lexer, bool logical_operator) {
         !strcmp(next, "in")));
 }
 
-// Spaces, comments and lexical issues stay outside the decision on the next
-// token. A lone minus stops the scan with the lexer already past it.
 static bool skip_to_token(TSLexer *lexer, uint32_t *comments) {
   for (;;) {
     while (
@@ -507,7 +502,6 @@ static bool lexical_issue_token(
   return emit_valid(lexer, valid, normal);
 }
 
-// Only these tokens can continue a variable name in a declaration.
 static bool declaration_name_continues(TSLexer *lexer, uint32_t *comments) {
   if (!skip_to_token(lexer, comments)) return false;
   if (take_char(lexer, '=')) return lexer->lookahead != '=';
@@ -533,7 +527,6 @@ syntax_boundary(TSLexer *lexer, Scanner *state, const bool *valid, bool minus) {
   if (valid[BEFORE_FIELD_SEPARATOR] && ascii_in(c, ",;"))
     return emit(lexer, BEFORE_FIELD_SEPARATOR);
   if (valid[BEFORE_COMMA] && c == ',') return emit(lexer, BEFORE_COMMA);
-  // The comma decides whether the parameter names end before a vararg.
   if (valid[VARARG_COMMA] && c == ',') {
     advance(lexer);
     lexer->mark_end(lexer);
@@ -584,14 +577,10 @@ syntax_boundary(TSLexer *lexer, Scanner *state, const bool *valid, bool minus) {
     vararg ||
     (identifier_start(c) && !statement && !operator && !then && !in);
   bool opens = value || ascii_in(c, "({\"'[-~.");
-  // An operator, or a call, field or index after a prefix expression,
-  // continues the expression before it. Without a preceding operand, where
-  // `..` is not valid, `[` opens a table key instead.
   bool suffix = ascii_in(c, "({\"'[") ||
     (ascii_in(c, ".:") && !binary && !vararg && !label && !fraction);
   bool follows = valid[CONCAT] &&
     (binary || operator || ascii_in(c, "-~") || (suffix && valid[INDEX_OPEN]));
-  // At the start of a list, the token may begin its first element.
   bool element = (valid[BEFORE_COMMA] || valid[BEFORE_FIELD_SEPARATOR]) &&
     (valid[OPERAND_BOUNDARY] ? opens : identifier_start(c) || vararg);
   bool closes_list =
@@ -611,7 +600,6 @@ syntax_boundary(TSLexer *lexer, Scanner *state, const bool *valid, bool minus) {
     state->remaining_comments = comments;
     return emit(lexer, reserved ? RESERVED_FUNCTION : SCOPED_FUNCTION);
   }
-  // The parser splits a literal key from its value at the following `=`.
   bool key = valid[RESERVED_KEY_START] && word[0] && !literal;
   bool reserved_operator = valid[RESERVED_OPERATOR_START] && operator;
   bool reserved_value =
@@ -678,9 +666,6 @@ syntax_boundary(TSLexer *lexer, Scanner *state, const bool *valid, bool minus) {
     (delimiter || ascii_in(c, ",=*/%^&|<>+:") || statement)
   )
     return emit(lexer, EXPRESSION_BOUNDARY);
-  // Only a name follows where an attribute name is expected. Elsewhere, a
-  // reserved word, `*` of `global *`, a vararg parameter and an attribute
-  // after `local` or `global` may follow too.
   if (
     valid[NAME_BOUNDARY] &&
     present &&
@@ -706,7 +691,6 @@ syntax_boundary(TSLexer *lexer, Scanner *state, const bool *valid, bool minus) {
     return emit(lexer, PARENTHESIS_BOUNDARY);
   if (valid[BRACE_BOUNDARY] && c != '}' && c != ';' && closes_list)
     return emit(lexer, BRACE_BOUNDARY);
-  // A selector continues a function name only where the name can take one.
   if (
     valid[PARAMETERS_BOUNDARY] &&
     !valid[NAME_BOUNDARY] &&

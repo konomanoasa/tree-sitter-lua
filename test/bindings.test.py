@@ -2,14 +2,34 @@ import unittest
 from importlib.resources import files
 from types import CapsuleType
 
-import tree_sitter_lua
+import tree_sitter_lua as grammar
 
 from tree_sitter import Language, Parser, Point, Query, QueryCursor, Range
 
 
 class BindingsTest(unittest.TestCase):
+    def test_long_string_function_has_a_name_capture(self):
+        capsule = grammar.language()
+        self.assertIsInstance(capsule, CapsuleType)
+        language = Language(capsule)
+        self.assertEqual(language.name, "lua")
+        source = b"function sample() return [=[text]=] end"
+        root = Parser(language).parse(source).root_node
+        self.assertEqual(root.type, "chunk")
+        self.assertEqual(root.text, source)
+        self.assertFalse(root.has_error)
+        query = Query(language, grammar.HIGHLIGHTS_QUERY)
+        names = QueryCursor(query).captures(root)["function"]
+        self.assertEqual([node.text for node in names], [b"sample"])
+
+    def test_package_contains_python_type_files(self):
+        package = files(grammar)
+        for filename in ("binding.pyi", "py.typed"):
+            with self.subTest(filename=filename):
+                self.assertTrue(package.joinpath(filename).is_file())
+
     def test_truncated_utf8_and_a_real_replacement_character_after_edits(self):
-        language = Language(tree_sitter_lua.language())
+        language = Language(grammar.language())
         parser = Parser(language)
         query = Query(
             language,
@@ -48,7 +68,7 @@ class BindingsTest(unittest.TestCase):
     def test_invalid_bytes_in_code_preserve_the_owner_and_real_delimiters_after_edits(
         self,
     ):
-        language = Language(tree_sitter_lua.language())
+        language = Language(grammar.language())
         parser = Parser(language)
         query = Query(language, "(_ issue: (syntax_issue (_) @outcome)) @owner")
         for before, original, after, owner, missing in [
@@ -90,7 +110,7 @@ class BindingsTest(unittest.TestCase):
                     self.assertEqual(actual, expected, source)
 
     def test_bad_bytes_before_a_comma_belong_to_the_assignment_targets(self):
-        parser = Parser(Language(tree_sitter_lua.language()))
+        parser = Parser(Language(grammar.language()))
         source = b"f() \xff\xfe --[[gap]] ,"
         root = parser.parse(source).root_node
         self.assertFalse(root.has_error)
@@ -112,7 +132,7 @@ class BindingsTest(unittest.TestCase):
         )
 
     def test_undecodable_escape_preserves_its_prefix_across_repairs(self):
-        language = Language(tree_sitter_lua.language())
+        language = Language(grammar.language())
         parser = Parser(language)
         escapes = Query(language, "(escape_sequence) @escape")
         for prefix, prefix_type, repair in [
@@ -172,7 +192,7 @@ class BindingsTest(unittest.TestCase):
                 current = new
 
     def test_missing_end_uses_the_last_included_byte_boundary(self):
-        parser = Parser(Language(tree_sitter_lua.language()))
+        parser = Parser(Language(grammar.language()))
         source = b"__do IGN x=1__"
         parser.included_ranges = [
             Range(Point(0, 2), Point(0, 5), 2, 5),
@@ -200,23 +220,6 @@ class BindingsTest(unittest.TestCase):
             edited.named_children[0].children_by_field_name("issue"), []
         )
         self.assertEqual(edited.end_byte, 16)
-
-    def test_long_string_function_has_a_name_capture(self):
-        capsule = tree_sitter_lua.language()
-        self.assertIsInstance(capsule, CapsuleType)
-        language = Language(capsule)
-        self.assertEqual(language.name, "lua")
-        source = b"function sample() return [=[text]=] end"
-        root = Parser(language).parse(source).root_node
-        self.assertEqual(root.type, "chunk")
-        self.assertEqual(root.text, source)
-        self.assertFalse(root.has_error)
-        package = files(tree_sitter_lua)
-        self.assertTrue(package.joinpath("binding.pyi").is_file())
-        self.assertTrue(package.joinpath("py.typed").is_file())
-        query = Query(language, tree_sitter_lua.HIGHLIGHTS_QUERY)
-        names = QueryCursor(query).captures(root)["function"]
-        self.assertEqual([node.text for node in names], [b"sample"])
 
 
 if __name__ == "__main__":

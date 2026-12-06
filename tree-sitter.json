@@ -7,9 +7,10 @@
       "scope": "source.lua",
       "path": ".",
       "file-types": ["lua"],
-      "injection-regex": "^lua$",
       "highlights": "queries/highlights.scm",
-      "external-files": ["src/tokens.h"]
+      "external-files": [
+        "src/tokens.h"
+      ]
     }
   ],
   "metadata": {
