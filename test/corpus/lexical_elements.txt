@@ -55,34 +55,17 @@ Initial UTF-8 BOM is outside the source range of the first leaf
 
 ==================
 Exponent requires a digit
+:error
 ==================
 return 0x1p
 ---
 
-(chunk
-  (return_statement
-    values: (expression_list
-      (number
-        (hex_digits)
-        (exponent_part
-          issue: (syntax_issue
-            (incomplete_syntax
-              (missing_digits))))))))
-
 ==================
 Numeral cannot end immediately before a concatenation operator
+:error
 ==================
 return 1..2
 ---
-
-(chunk
-  (return_statement
-    values: (expression_list
-      (number
-        (decimal_digits)
-        issue: (syntax_issue
-          (invalid_syntax
-            (invalid_number_suffix)))))))
 
 ==================
 An exponent marker before digits is distinct from a hexadecimal digit or identifier

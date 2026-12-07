@@ -70,23 +70,10 @@ return a .. ...
 
 ==================
 Vararg punctuation cannot be split into concatenation and a fractional numeral
+:error
 ==================
 return a...5
 ---
-
-(chunk
-  (return_statement
-    values: (expression_list
-      (identifier)))
-  issue: (syntax_issue
-    (invalid_syntax
-      (expression_statement
-        (vararg_expression))))
-  issue: (syntax_issue
-    (invalid_syntax
-      (expression_statement
-        (number
-          (decimal_digits))))))
 
 ==================
 Method call takes a table and chains field and index selection
@@ -175,91 +162,29 @@ return {name = true; [k] = v, ... ,}
 
 ==================
 An operator keyword cannot serve as a field name
+:error
 ==================
 return a.and
 ---
 
-(chunk
-  (return_statement
-    values: (expression_list
-      (field_expression
-        table: (identifier)
-        issue: (syntax_issue
-          (incomplete_syntax
-            (reserved_name)))))))
-
 ==================
 A numeral cannot run into an operator keyword
+:error
 ==================
 return 1and true
 ---
 
-(chunk
-  (return_statement
-    values: (expression_list
-      (number
-        (decimal_digits)
-        issue: (syntax_issue
-          (invalid_syntax
-            (invalid_number_suffix))))))
-  issue: (syntax_issue
-    (invalid_syntax
-      (expression_statement
-        (true)))))
-
 ==================
-Lexical errors in a block and a call keep the following assignment and leading decimal
+Invalid tokens interrupt blocks and calls
+:error
 ==================
 do a! f(@) x=t.1 end
 ---
 
-(chunk
-  (do_statement
-    body: (block
-      (identifier)
-      issue: (syntax_issue
-        (invalid_syntax
-          (invalid_character)))
-      issue: (syntax_issue
-        (invalid_syntax
-          (missing_statement_continuation)))
-      (function_call
-        function: (identifier)
-        arguments: (arguments
-          issue: (syntax_issue
-            (invalid_syntax
-              (invalid_character)))))
-      (assignment_statement
-        variables: (variable_list
-          (identifier))
-        values: (expression_list
-          (identifier)))
-      issue: (syntax_issue
-        (invalid_syntax
-          (expression_statement
-            (number
-              (decimal_digits))))))))
-
 ==================
-Logical keywords in argument and return lists keep their operands or mark a reserved value
+Logical operators require operands in expression lists
+:error
 ==================
 f(and, x or, y)
 return or z, and;
 ---
-
-(chunk
-  (function_call
-    function: (identifier)
-    arguments: (arguments
-      (expression_list
-        issue: (syntax_issue (invalid_syntax (reserved_name)))
-        (binary_expression
-          left: (identifier)
-          issue: (syntax_issue (invalid_syntax (missing_expression))))
-        (identifier))))
-  (return_statement
-    values: (expression_list
-      (binary_expression
-        issue: (syntax_issue (invalid_syntax (missing_expression)))
-        right: (identifier))
-      issue: (syntax_issue (invalid_syntax (reserved_name))))))

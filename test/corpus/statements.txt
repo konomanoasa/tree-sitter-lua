@@ -21,57 +21,17 @@ a.b, t[k] = 1, 2
 
 ==================
 Only variables are assignment targets
+:error
 ==================
 f() = 1
 ---
 
-(chunk
-  (assignment_statement
-    variables: (variable_list
-      issue: (syntax_issue
-        (invalid_syntax
-          (invalid_assignment_target
-            (function_call
-              function: (identifier)
-              arguments: (arguments))))))
-    values: (expression_list
-      (number
-        (decimal_digits)))))
-
 ==================
-An unfinished assignment leaves the semicolon and the block terminator in place
+An assignment requires a value before a semicolon
+:error
 ==================
 do x, ; y, end
 ---
-
-(chunk
-  (do_statement
-    body: (block
-      (assignment_statement
-        variables: (variable_list
-          (identifier)
-          issue: (syntax_issue
-            (invalid_syntax
-              (missing_assignment_target))))
-        issue: (syntax_issue
-          (invalid_syntax
-            (missing_assignment)))
-        issue: (syntax_issue
-          (invalid_syntax
-            (missing_expression))))
-      (empty_statement)
-      (assignment_statement
-        variables: (variable_list
-          (identifier)
-          issue: (syntax_issue
-            (invalid_syntax
-              (missing_assignment_target))))
-        issue: (syntax_issue
-          (invalid_syntax
-            (missing_assignment)))
-        issue: (syntax_issue
-          (invalid_syntax
-            (missing_expression)))))))
 
 ==================
 Return ends its own block before another statement
@@ -95,24 +55,10 @@ do return 1 end x = 2
 
 ==================
 Return cannot be followed by assignment in the same block
+:error
 ==================
 return 1; x=2
 ---
-
-(chunk
-  (return_statement
-    values: (expression_list
-      (number
-        (decimal_digits))))
-  issue: (syntax_issue
-    (invalid_syntax
-      (statement_after_return
-        (assignment_statement
-          variables: (variable_list
-            (identifier))
-          values: (expression_list
-            (number
-              (decimal_digits))))))))
 
 ==================
 Branches and loops own their conditions and blocks
@@ -166,59 +112,24 @@ for i=1,n,2 do end for k,v in pairs(t) do end
 
 ==================
 Missing end leaves a do block incomplete
+:error
 ==================
 do return 1
 ---
 
-(chunk
-  (do_statement
-    body: (block
-      (return_statement
-        values: (expression_list
-          (number
-            (decimal_digits)))))
-    issue: (syntax_issue
-      (incomplete_syntax
-        (missing_end)))))
-
 ==================
-A nested label consumes its first end and leaves the loop and block terminators intact
+A label name cannot be a block terminator
+:error
 ==================
 do ::end:: for end=1,2 do end end
 ---
 
-(chunk
-  (do_statement
-    body: (block
-      (label_statement
-        issue: (syntax_issue
-          (invalid_syntax
-            (reserved_name))))
-      (numeric_for_statement
-        issue: (syntax_issue
-          (invalid_syntax
-            (reserved_name)))
-        start: (number
-          (decimal_digits))
-        limit: (number
-          (decimal_digits))))))
-
 ==================
-A comma after a while condition belongs to the body after a missing do
+A while condition requires do before its body
+:error
 ==================
 while x , end
 ---
-
-(chunk
-  (while_statement
-    condition: (identifier)
-    issue: (syntax_issue
-      (invalid_syntax
-        (missing_do)))
-    body: (block
-      issue: (syntax_issue
-        (invalid_syntax
-          (unexpected_token))))))
 
 ==================
 A label reference is structural even when unresolved
@@ -242,31 +153,11 @@ Empty statements and labels remain independent
     name: (identifier)))
 
 ==================
-Invalid name tokens stay outside declarations and goto statements
+Declarations and goto require names
+:error
 ==================
 do local *; goto ... end
 ---
-
-(chunk
-  (do_statement
-    body: (block
-      (local_declaration
-        names: (attribute_name_list
-          issue: (syntax_issue
-            (invalid_syntax
-              (missing_name)))))
-      issue: (syntax_issue
-        (invalid_syntax
-          (unexpected_token)))
-      (empty_statement)
-      (goto_statement
-        issue: (syntax_issue
-          (invalid_syntax
-            (missing_name))))
-      issue: (syntax_issue
-        (invalid_syntax
-          (expression_statement
-            (vararg_expression)))))))
 
 ==================
 Newline before parentheses extends a call
@@ -305,20 +196,14 @@ f();
 
 ==================
 A bare expression is not a statement
+:error
 ==================
 a+b
 ---
 
-(chunk
-  issue: (syntax_issue
-    (invalid_syntax
-      (expression_statement
-        (binary_expression
-          left: (identifier)
-          right: (identifier))))))
-
 ==================
-A comma distinguishes a returned reserved word from a following break statement
+Break cannot be an element of a return list
+:error
 ==================
 do return break -- another value
   , y end
@@ -326,55 +211,17 @@ do return break end
 return; break
 ---
 
-(chunk
-  (do_statement
-    body: (block
-      (return_statement
-        values: (expression_list
-          issue: (syntax_issue
-            (invalid_syntax
-              (reserved_name)))
-          (short_comment)
-          (identifier)))))
-  (do_statement
-    body: (block
-      (return_statement)
-      issue: (syntax_issue
-        (invalid_syntax
-          (statement_after_return
-            (break_statement))))))
-  (return_statement)
-  issue: (syntax_issue
-    (invalid_syntax
-      (statement_after_return
-        (break_statement)))))
-
 ==================
-Logical keywords keep their positions among assignment targets
+Logical keywords cannot be assignment targets
+:error
 ==================
 and, x, or, y = 1, 2
 x, and = 3
 ---
 
-(chunk
-  (assignment_statement
-    variables: (variable_list
-      issue: (syntax_issue (invalid_syntax (reserved_name)))
-      (identifier)
-      issue: (syntax_issue (invalid_syntax (reserved_name)))
-      (identifier))
-    values: (expression_list
-      (number (decimal_digits))
-      (number (decimal_digits))))
-  (assignment_statement
-    variables: (variable_list
-      (identifier)
-      issue: (syntax_issue (invalid_syntax (reserved_name))))
-    values: (expression_list
-      (number (decimal_digits)))))
-
 ==================
-A numeric for keeps a step before do and a body call when do is absent
+Numeric for loops require commas between bounds and do before the body
+:error
 ==================
 for x = 1, 2 3 do end
 for x = 1, 2 f() do end
@@ -382,43 +229,9 @@ for x = 1, 2 f() end
 for x = 1, 2 -3 do end
 ---
 
-(chunk
-  (numeric_for_statement
-    name: (identifier)
-    start: (number (decimal_digits))
-    limit: (number (decimal_digits))
-    issue: (syntax_issue (invalid_syntax (missing_separator)))
-    step: (number (decimal_digits)))
-  (numeric_for_statement
-    name: (identifier)
-    start: (number (decimal_digits))
-    limit: (number (decimal_digits))
-    issue: (syntax_issue (invalid_syntax (missing_separator)))
-    step: (function_call function: (identifier) arguments: (arguments)))
-  (numeric_for_statement
-    name: (identifier)
-    start: (number (decimal_digits))
-    limit: (number (decimal_digits))
-    issue: (syntax_issue (invalid_syntax (missing_do)))
-    body: (block (function_call function: (identifier) arguments: (arguments))))
-  (numeric_for_statement
-    name: (identifier)
-    start: (number (decimal_digits))
-    limit: (binary_expression
-      left: (number (decimal_digits))
-      right: (number (decimal_digits)))))
-
 ==================
-A lexical issue before the comma preserves an unfinished assignment target list
+Invalid punctuation interrupts an assignment target list
+:error
 ==================
 true $ ,
 ---
-
-(chunk
-  (assignment_statement
-    variables: (variable_list
-      issue: (syntax_issue (invalid_syntax (invalid_assignment_target (true))))
-      issue: (syntax_issue (invalid_syntax (invalid_character)))
-      issue: (syntax_issue (incomplete_syntax (missing_assignment_target))))
-    issue: (syntax_issue (incomplete_syntax (missing_assignment)))
-    issue: (syntax_issue (incomplete_syntax (missing_expression)))))

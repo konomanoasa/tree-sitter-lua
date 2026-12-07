@@ -15,6 +15,7 @@ const vocabulary =
     " ",
   );
 const lines = new Map([
+  ["calls", { unit: 's:match("(%d+)")\n', removed: "+", inserted: "?" }],
   ["assignments", { unit: "x=1\n", removed: "1", inserted: "2" }],
   [
     "closed",
@@ -73,6 +74,20 @@ function fixture(name, size) {
       inserted: "y",
     };
   }
+  if (name === "literal" || name === "pattern" || name === "captures") {
+    const ordinary = name === "literal";
+    const prefix = ordinary ? 'x="' : 's:match("';
+    const nested = name === "captures";
+    const body = nested
+      ? `${"(".repeat(size)}a${")".repeat(size)}`
+      : "a".repeat(size);
+    return {
+      source: prefix + body + (ordinary ? '"' : '")'),
+      offset: prefix.length + (nested ? size : Math.floor(size / 2)),
+      removed: "a",
+      inserted: "b",
+    };
+  }
   const [token, delimiter] = name.split("-");
   assert.ok(
     ["comment", "string"].includes(token) &&
@@ -109,7 +124,7 @@ function structure(root) {
   const hash = createHash("sha256");
   const cursor = root.walk();
   let depth = 0;
-  let issues = 0;
+  let missing = 0;
   let errors = 0;
   let errorBytes = 0;
   let errorEnd = 0;
@@ -120,7 +135,7 @@ function structure(root) {
     hash.update(
       `${depth} ${cursor.currentFieldName ?? ""} ${type} ${Number(cursor.nodeIsNamed)} ${Number(cursor.nodeIsMissing)} ${start} ${end}\n`,
     );
-    if (type === "syntax_issue") issues++;
+    if (cursor.nodeIsMissing) missing++;
     if (type === "ERROR") {
       errors++;
       errorBytes += Math.max(0, end - Math.max(start, errorEnd));
@@ -138,7 +153,7 @@ function structure(root) {
           nodes: root.descendantCount,
           children: root.namedChildCount,
           hasError: root.hasError,
-          issues,
+          missing,
           errors,
           errorBytes,
           digest: hash.digest("hex"),
@@ -193,20 +208,6 @@ function measure(name, size) {
   replace(tree, offset, position, removed, inserted);
   const edited = parser.parse(updated, tree);
   const changed = structure(edited.rootNode);
-  const ambiguousName = name === "nested" || name === "closed";
-  const reasons = ambiguousName
-    ? ["missing_name", "missing_end"]
-    : name.includes("-")
-      ? ["missing_long_bracket_close"]
-      : [];
-  const reasonCounts = reasons.map(
-    (reason) => edited.rootNode.descendantsOfType(reason).length,
-  );
-  const closedIfs = ambiguousName
-    ? edited.rootNode
-        .descendantsOfType("if_statement")
-        .filter((node) => node.lastChild?.type === "end").length
-    : undefined;
   const freshEdit = structure(parser.parse(updated).rootNode);
   replace(edited, offset, position, inserted, removed);
   const repaired = structure(parser.parse(source, edited).rootNode);
@@ -221,8 +222,6 @@ function measure(name, size) {
     peakKiB,
     original,
     changed,
-    reasonCounts,
-    closedIfs,
     sameEdit: changed.digest === freshEdit.digest,
     sameRestore: repaired.digest === original.digest,
   };
@@ -256,9 +255,15 @@ const cases = [
       kind: "ordinary",
     })),
   ),
+  ...["literal", "pattern", "calls", "captures"].map((name) => ({
+    name,
+    title: `central edits in ${name} scale with input size`,
+    sizes: name === "captures" ? [16, 64, 256] : [256, 1024, 4096],
+    kind: "large",
+  })),
   {
     name: "mixed",
-    title: "fixed-seed Lua tokens retain diagnostics through a name edit",
+    title: "fixed-seed Lua tokens exercise recovery through a name edit",
     sizes: [4096, 8192, 16384],
     kind: "limit",
   },
@@ -271,7 +276,7 @@ const cases = [
   },
   {
     name: "nested",
-    title: "nested do and if blocks retain missing names and ends at EOF",
+    title: "nested do and if blocks recover at EOF",
     sizes: [64, 128, 256],
     kind: "limit",
   },
@@ -311,36 +316,19 @@ if (process.argv[2] === "--measure") {
           return `${key} ${row[key].toFixed(2)} ms${ratio}`;
         });
         t.diagnostic(
-          `${size} units, ${row.bytes} bytes, ${times.join(", ")}, peak RSS ${row.peakKiB} KiB, ${row.original.issues} issues, ${row.original.errorBytes} ERROR bytes`,
+          `${size} units, ${row.bytes} bytes, ${times.join(", ")}, peak RSS ${row.peakKiB} KiB, ${row.original.missing} missing, ${row.original.errorBytes} ERROR bytes`,
         );
-        assert.equal(row.original.root, "chunk");
-        assert.equal(row.original.end, row.bytes);
-        assert.equal(row.changed.end, row.editedBytes);
-        assert.equal(row.original.hasError || row.changed.hasError, false);
-        assert.ok(row.sameEdit, `${size} units: edited CST differs from fresh`);
-        assert.ok(
-          row.sameRestore,
-          `${size} units: restored CST differs from fresh`,
-        );
-        if (name === "mixed") {
-          assert.ok(row.original.issues > 0);
-          assert.equal(row.changed.issues, row.original.issues);
-        } else if (name === "nested" || name === "closed") {
-          const missingEnds = name === "nested" ? size : 0;
-          assert.equal(row.original.issues, size + missingEnds);
-          assert.equal(row.changed.issues, size + missingEnds);
-          assert.deepEqual(row.reasonCounts, [size, missingEnds]);
-          assert.equal(row.closedIfs, size);
-          if (name === "closed") assert.equal(row.changed.children, size);
-        } else if (lines.has(name)) {
-          assert.equal(row.original.issues, 0);
-          assert.equal(row.changed.issues, 0);
-          assert.equal(row.original.children, size);
-          assert.equal(row.changed.children, size);
-        } else {
-          assert.equal(row.original.issues, 0);
-          assert.equal(row.changed.issues, 1);
-          assert.deepEqual(row.reasonCounts, [1]);
+        const damaged = ["mixed", "nested", "closed"].includes(name);
+        assert.equal(row.original.hasError, damaged);
+        assert.equal(row.changed.hasError, damaged || name.includes("-"));
+        if (!row.original.hasError) {
+          assert.equal(row.original.root, "chunk");
+          assert.equal(row.original.end, row.bytes);
+          assert.ok(row.sameRestore, "restored CST differs from fresh");
+        }
+        if (!row.changed.hasError) {
+          assert.equal(row.changed.end, row.editedBytes);
+          assert.ok(row.sameEdit, "edited CST differs from fresh");
         }
         if (kind === "large" && previous) {
           assert.ok(

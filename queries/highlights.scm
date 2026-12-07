@@ -19,11 +19,8 @@
   (#not-eq? @constant.builtin ""))
 
 ([
-  (hash_line
-    !issue)
-  (hash_line_content)
-  (short_comment
-    !issue)
+  (hash_line)
+  (short_comment)
   (long_comment_open)
   (comment_content)
 ] @comment
@@ -49,7 +46,6 @@
 
 ([
   (escape_sequence
-    !issue
     !value)
   (code_point)
 ] @string.escape
@@ -78,7 +74,6 @@
   "repeat"
   "until"
   "while"
-  "break"
   (break_statement)
 ] @keyword.repeat
   (#not-eq? @keyword.repeat ""))
@@ -230,7 +225,6 @@
 
 (function_call
   !method
-  !issue
   function: [
     (identifier) @function.call
     (field_expression
@@ -241,3 +235,62 @@
 (function_call
   method: (identifier) @function.method.call
   (#not-eq? @function.method.call ""))
+
+((pattern_character) @string.regexp
+  (#not-eq? @string.regexp ""))
+
+([
+  (pattern_class_name)
+  (pattern_digit)
+] @character.special
+  (#not-eq? @character.special ""))
+
+(pattern_class_escape
+  "%" @character.special
+  (#not-eq? @character.special ""))
+
+(pattern_reference
+  "%" @character.special
+  (#not-eq? @character.special ""))
+
+(pattern_balance
+  [
+    "%"
+    "b"
+    (pattern_character)
+  ] @character.special
+  (#not-eq? @character.special ""))
+
+(pattern_frontier
+  [
+    "%"
+    "f"
+  ] @character.special
+  (#not-eq? @character.special ""))
+
+(pattern_item
+  class: "." @character.special
+  (#not-eq? @character.special ""))
+
+(pattern_quoted_character
+  [
+    "%"
+    (pattern_character)
+  ] @string.escape
+  (#not-eq? @string.escape ""))
+
+(pattern
+  [
+    "^"
+    "$"
+  ] @operator
+  (#not-eq? @operator ""))
+
+(pattern_item
+  quantifier: [
+    "+"
+    "-"
+    "*"
+    "?"
+  ] @operator
+  (#not-eq? @operator ""))

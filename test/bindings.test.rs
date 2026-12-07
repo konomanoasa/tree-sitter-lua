@@ -3,7 +3,7 @@ use tree_sitter::{Parser, Query, QueryCursor, StreamingIterator};
 
 #[test]
 fn long_string_function_has_a_name_capture_and_chunk_metadata() {
-  let source = "function sample() return [=[text]=] end";
+  let source = "function sample(s) return s:match [=[(%d+)]=] end";
   let language = grammar::LANGUAGE.into();
   let mut parser = Parser::new();
   parser.set_language(&language).unwrap();
@@ -13,6 +13,11 @@ fn long_string_function_has_a_name_capture_and_chunk_metadata() {
   assert_eq!(root.kind(), "chunk");
   assert_eq!(root.byte_range(), 0..source.len());
   assert!(!root.has_error());
+  assert!(
+    root
+      .to_sexp()
+      .contains("pattern: (pattern (pattern_capture")
+  );
   assert!(grammar::NODE_TYPES.contains("\"type\": \"chunk\""));
   let query = Query::new(&language, grammar::HIGHLIGHTS_QUERY).unwrap();
   let mut cursor = QueryCursor::new();
@@ -25,5 +30,5 @@ fn long_string_function_has_a_name_capture_and_chunk_metadata() {
     }
   }
   assert_eq!(names, ["sample"]);
-  assert!(grammar::NODE_TYPES.contains("\"type\": \"syntax_issue\""));
+  assert!(grammar::NODE_TYPES.contains("\"type\": \"pattern\""));
 }

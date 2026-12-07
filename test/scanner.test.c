@@ -37,9 +37,8 @@ expect_token(void *state, const char *input, enum Token token, size_t length) {
     .input = input,
     .end = SIZE_MAX
   };
-  bool valid[TOKEN_COUNT];
-  for (size_t i = 0; i < TOKEN_COUNT; ++i)
-    valid[i] = token == ERROR_SENTINEL || i == (size_t)token;
+  bool valid[TOKEN_COUNT] = {false};
+  valid[token] = true;
   assert(tree_sitter_lua_external_scanner_scan(state, &in.lexer, valid));
   assert(in.lexer.result_symbol == token);
   assert((in.end == SIZE_MAX ? in.pos : in.end) == length);
@@ -57,19 +56,10 @@ static void restored_long_bracket_level_matches_only_the_original_closer(void) {
   expect_token(state, "]=]x]==]", LONG_CONTENT, 4);
   expect_token(state, "]==]", LONG_BRACKET_CLOSE, 4);
   assert(tree_sitter_lua_external_scanner_serialize(state, snapshot) == 0);
-  expect_token(state, "[==[", LONG_BRACKET_OPEN, 4);
-  expect_token(state, "", ISSUE_EOF, 0);
-  assert(tree_sitter_lua_external_scanner_serialize(state, snapshot) == 0);
   tree_sitter_lua_external_scanner_destroy(state);
 }
 
-static void recovery_consumes_a_whitespace_run_as_one_unexpected_token(void) {
-  Scanner state = {0};
-  expect_token(&state, " \t\v\f\r\n)", ERROR_SENTINEL, 6);
-}
-
 int main(void) {
-  recovery_consumes_a_whitespace_run_as_one_unexpected_token();
   restored_long_bracket_level_matches_only_the_original_closer();
   return 0;
 }

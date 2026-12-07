@@ -53,78 +53,31 @@ local <const> a, b<close> = 1,t
 
 ==================
 Close is a local attribute
+:error
 ==================
 global x<close>
 ---
 
-(chunk
-  (global_declaration
-    names: (attribute_name_list
-      (attributed_name
-        name: (identifier)
-        attribute: (attribute
-          issue: (syntax_issue
-            (invalid_syntax
-              (disallowed_attribute
-                (identifier)))))))))
-
 ==================
 Unknown attribute names are rejected
+:error
 ==================
 local a<readonly>
 ---
 
-(chunk
-  (local_declaration
-    names: (attribute_name_list
-      (attributed_name
-        name: (identifier)
-        attribute: (attribute
-          issue: (syntax_issue
-            (invalid_syntax
-              (unknown_attribute
-                (identifier)))))))))
-
 ==================
 Greater-or-equal cannot be split into an attribute close and initializer
+:error
 ==================
 local x<const>=1
 ---
 
-(chunk
-  (local_declaration
-    names: (attribute_name_list
-      (attributed_name
-        name: (identifier)
-        attribute: (attribute
-          name: (identifier)
-          issue: (syntax_issue
-            (invalid_syntax
-              (invalid_attribute_close)))))))
-  issue: (syntax_issue
-    (invalid_syntax
-      (expression_statement
-        (number
-          (decimal_digits))))))
-
 ==================
 A leading close attribute applies to otherwise unannotated names
+:error
 ==================
 local <close> a, b
 ---
-
-(chunk
-  (local_declaration
-    names: (attribute_name_list
-      attribute: (attribute
-        name: (identifier))
-      (attributed_name
-        name: (identifier))
-      issue: (syntax_issue
-        (invalid_syntax
-          (duplicate_close_attribute
-            (attributed_name
-              name: (identifier))))))))
 
 ==================
 Global lists and collective declarations retain distinct forms
@@ -147,77 +100,57 @@ global x, y <const>; global<const> *
       name: (identifier))))
 
 ==================
-Reserved words cannot name a variable
+Global is a keyword in declarations and an identifier in name positions
 ==================
+global global
 local global = 1
+global = global
+global:global()
 ---
 
 (chunk
-  (local_declaration
-    names: (attribute_name_list
-      (attributed_name
-        issue: (syntax_issue
-          (invalid_syntax
-            (reserved_name)))))
-    values: (expression_list
-      (number
-        (decimal_digits)))))
-
-==================
-A local declaration cannot contain two names marked for closing
-==================
-local a<close>, b, c<close>
----
-
-(chunk
-  (local_declaration
-    names: (attribute_name_list
-      (attributed_name
-        name: (identifier)
-        attribute: (attribute
-          name: (identifier)))
-      (attributed_name
-        name: (identifier))
-      (attributed_name
-        name: (identifier)
-        attribute: (attribute
-          issue: (syntax_issue
-            (invalid_syntax
-              (duplicate_close_attribute
-                (identifier)))))))))
-
-==================
-Initializers and postfix attributes retain function as a reserved variable name
-==================
-local function = 1
-global function<const>, value = 2, 3
----
-
-(chunk
-  (local_declaration
-    names: (attribute_name_list
-      (attributed_name
-        issue: (syntax_issue
-          (invalid_syntax
-            (reserved_name)))))
-    values: (expression_list
-      (number
-        (decimal_digits))))
   (global_declaration
     names: (attribute_name_list
       (attributed_name
-        issue: (syntax_issue
-          (invalid_syntax
-            (reserved_name)))
-        attribute: (attribute
-          name: (identifier)))
+        name: (identifier))))
+  (local_declaration
+    names: (attribute_name_list
       (attributed_name
         name: (identifier)))
     values: (expression_list
       (number
-        (decimal_digits))
-      (number
-        (decimal_digits)))))
+        (decimal_digits))))
+  (assignment_statement
+    variables: (variable_list
+      (identifier))
+    values: (expression_list
+      (identifier)))
+  (function_call
+    function: (identifier)
+    method: (identifier)
+    arguments: (arguments)))
+
+==================
+Reserved words cannot name a variable
+:error
+==================
+local while = 1
+---
+
+==================
+A local declaration cannot contain two names marked for closing
+:error
+==================
+local a<close>, b, c<close>
+---
+
+==================
+The function keyword cannot name a variable in a declaration
+:error
+==================
+local function = 1
+global function<const>, value = 2, 3
+---
 
 ==================
 Postfix const overrides a leading close on individual names

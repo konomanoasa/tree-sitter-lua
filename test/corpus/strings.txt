@@ -17,19 +17,10 @@ return [=[a]]b]=], [[]]
 
 ==================
 Long string must have a matching close
+:error
 ==================
 return [==[x]=]
 ---
-
-(chunk
-  (return_statement
-    values: (expression_list
-      (long_string
-        (long_bracket_open)
-        (string_content)
-        issue: (syntax_issue
-          (incomplete_syntax
-            (missing_long_bracket_close)))))))
 
 ==================
 A mismatched close can share its last bracket with the true close
@@ -86,61 +77,29 @@ return '\u{0041}'
 
 ==================
 Byte escapes cannot exceed 255
+:error
 ==================
 return "\256"
 ---
 
-(chunk
-  (return_statement
-    values: (expression_list
-      (short_string
-        issue: (syntax_issue
-          (invalid_syntax
-            (escape_out_of_range)))))))
-
 ==================
 Unicode escapes must fit in 31 bits
+:error
 ==================
 return "\u{80000000}"
 ---
 
-(chunk
-  (return_statement
-    values: (expression_list
-      (short_string
-        (escape_sequence
-          issue: (syntax_issue
-            (invalid_syntax
-              (escape_out_of_range))))))))
-
 ==================
 Short strings cannot contain an unescaped newline
+:error
 ==================
 return 'x
 y'
 ---
 
-(chunk
-  (return_statement
-    values: (expression_list
-      (short_string
-        (string_content)
-        issue: (syntax_issue
-          (invalid_syntax
-            (unescaped_line_break)))
-        (string_content)))))
-
 ==================
 Closing quote is required
+:error
 ==================
 return "text
 ---
-
-(chunk
-  (return_statement
-    values: (expression_list
-      (short_string
-        (string_content)
-        issue: (syntax_issue
-          (incomplete_syntax
-            (missing_string_close)))))))

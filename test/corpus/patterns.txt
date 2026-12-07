@@ -1,0 +1,128 @@
+==================
+The pattern argument owns a capture and a quantified character class
+==================
+string.match(s, "(%d+)")
+---
+
+(chunk
+  (function_call
+    function: (field_expression
+      table: (identifier)
+      field: (identifier))
+    arguments: (arguments
+      (expression_list
+        (identifier)
+        (short_string
+          pattern: (pattern
+            (pattern_capture
+              (pattern
+                (pattern_item
+                  class: (pattern_class_escape
+                    (pattern_class_name)))))))))))
+
+==================
+A long gmatch argument distinguishes frontier, balance, captures, reference and range
+==================
+s:gmatch [=[^%f[^%a]%b()()(%w-)%1[0-9]?%.$]=]
+---
+
+(chunk
+  (function_call
+    function: (identifier)
+    method: (identifier)
+    arguments: (arguments
+      (long_string
+        (long_bracket_open)
+        pattern: (pattern
+          (pattern_item
+            class: (pattern_character))
+          (pattern_frontier
+            (pattern_set
+              (pattern_class_escape
+                (pattern_class_name))))
+          (pattern_balance
+            open: (pattern_character)
+            close: (pattern_character))
+          (pattern_position_capture)
+          (pattern_capture
+            (pattern
+              (pattern_item
+                class: (pattern_class_escape
+                  (pattern_class_name)))))
+          (pattern_reference
+            (pattern_digit))
+          (pattern_item
+            class: (pattern_set
+              (pattern_range
+                start: (pattern_character)
+                end: (pattern_character))))
+          (pattern_item
+            class: (pattern_quoted_character
+              (pattern_character))))
+        (long_bracket_close)))))
+
+==================
+Repetition symbols and closing brackets are literal when they start a pattern item
+:cst
+==================
+s:match'+a**(x)?%1-]*'
+---
+
+0:0  - 0:22   chunk
+0:0  - 0:22     function_call
+0:0  - 0:1        function: identifier `s`
+0:1  - 0:2        ":"
+0:2  - 0:7        method: identifier `match`
+0:7  - 0:22       arguments: arguments
+0:7  - 0:22         short_string
+0:7  - 0:8            "'"
+0:8  - 0:21           pattern: pattern
+0:8  - 0:9              pattern_item
+0:8  - 0:9                class: pattern_character `+`
+0:9  - 0:11             pattern_item
+0:9  - 0:10               class: pattern_character `a`
+0:10 - 0:11               "*"
+0:11 - 0:12             pattern_item
+0:11 - 0:12               class: pattern_character `*`
+0:12 - 0:15             pattern_capture
+0:12 - 0:13               "("
+0:13 - 0:14               pattern
+0:13 - 0:14                 pattern_item
+0:13 - 0:14                   class: pattern_character `x`
+0:14 - 0:15               ")"
+0:15 - 0:16             pattern_item
+0:15 - 0:16               class: pattern_character `?`
+0:16 - 0:18             pattern_reference
+0:16 - 0:17               "%"
+0:17 - 0:18               pattern_digit `1`
+0:18 - 0:19             pattern_item
+0:18 - 0:19               class: pattern_character `-`
+0:19 - 0:21             pattern_item
+0:19 - 0:20               class: pattern_character `]`
+0:20 - 0:21               "*"
+0:21 - 0:22           "'"
+
+==================
+Plain searches and unfinished patterns are ordinary Lua strings
+==================
+s:find("a+", 1, true)
+s:match "["
+---
+
+(chunk
+  (function_call
+    function: (identifier)
+    method: (identifier)
+    arguments: (arguments
+      (expression_list
+        (short_string
+          (string_content))
+        (number
+          (decimal_digits))
+        (true))))
+  (function_call
+    function: (identifier)
+    method: (identifier)
+    arguments: (arguments
+      (short_string
+        (string_content)))))

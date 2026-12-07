@@ -34,36 +34,11 @@ A first hash line without an exclamation mark is a complete file
 
 ==================
 Indentation before the hash prevents a file header
+:error
 ==================
  #!/usr/bin/env lua
 return 1
 ---
-
-(chunk
-  issue: (syntax_issue
-    (invalid_syntax
-      (expression_statement
-        (binary_expression
-          left: (binary_expression
-            left: (binary_expression
-              left: (unary_expression
-                issue: (syntax_issue
-                  (invalid_syntax
-                    (invalid_character)))
-                issue: (syntax_issue
-                  (invalid_syntax
-                    (missing_expression))))
-              right: (identifier))
-            right: (identifier))
-          right: (identifier)))))
-  (identifier)
-  issue: (syntax_issue
-    (invalid_syntax
-      (missing_statement_continuation)))
-  (return_statement
-    values: (expression_list
-      (number
-        (decimal_digits)))))
 
 ==================
 Return owns its numeral and source ranges
@@ -81,20 +56,9 @@ return 1
 
 ==================
 A comment before the hash prevents a file header on the next line
+:error
 ==================
 -- comment
 # ignored
 return 1
 ---
-
-(chunk
-  (short_comment)
-  issue: (syntax_issue
-    (invalid_syntax
-      (expression_statement
-        (unary_expression
-          operand: (identifier)))))
-  (return_statement
-    values: (expression_list
-      (number
-        (decimal_digits)))))

@@ -7,11 +7,15 @@ test("Node.js parses a long string and exposes function captures and chunk metad
   const parser = new Parser();
   parser.setLanguage(language);
   assert.equal(parser.getLanguage(), language);
-  const source = "function sample() return [=[text]=] end";
+  const source = "function sample(s) return s:match [=[(%d+)]=] end";
   const root = parser.parse(source).rootNode;
   assert.equal(root.type, "chunk");
   assert.equal(root.hasError, false);
   assert.equal(root.text, source);
+  assert.deepEqual(
+    root.descendantsOfType("pattern_class_escape").map((n) => n.text),
+    ["%d"],
+  );
   assert.ok(
     language.nodeTypeInfo.some((node) => node.named && node.type === "chunk"),
   );
