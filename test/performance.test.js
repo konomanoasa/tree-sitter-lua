@@ -4,8 +4,8 @@ import { test } from "node:test";
 import { run } from "./support/build.js";
 import { createParser } from "./support/parser.js";
 
-const warmups = 1;
-const samples = 3;
+const warmupSamples = 1;
+const measurementSamples = 3;
 const ordinaryBudgetMs = 1000;
 const growthAllowance = 3;
 const timingNoiseMs = 10;
@@ -15,18 +15,18 @@ const vocabulary =
     " ",
   );
 const lines = new Map([
-  ["calls", { unit: 's:match("(%d+)")\n', removed: "+", inserted: "?" }],
-  ["assignments", { unit: "x=1\n", removed: "1", inserted: "2" }],
+  ["calls", { unit: 's:match("(%d+)")\n', remove: "+", insert: "?" }],
+  ["assignments", { unit: "x=1\n", remove: "1", insert: "2" }],
   [
     "closed",
-    { unit: "do if x then local end end\n", removed: "x", inserted: "y" },
+    { unit: "do if x then local end end\n", remove: "x", insert: "y" },
   ],
   [
     "blocks",
     {
       unit: "do if x then f(x) end repeat f(x) until x end\n",
-      removed: "x",
-      inserted: "y",
+      remove: "x",
+      insert: "y",
     },
   ],
 ]);
@@ -46,9 +46,9 @@ function mixedTokens(count) {
   assert.ok(index >= 0);
   return {
     source: tokens.join(" "),
-    offset: tokens.slice(0, index).join(" ").length + 1,
-    removed: tokens[index],
-    inserted: "z",
+    startIndex: tokens.slice(0, index).join(" ").length + 1,
+    remove: tokens[index],
+    insert: "z",
   };
 }
 
@@ -58,20 +58,20 @@ function fixture(name, size) {
   if (line) {
     return {
       source: line.unit.repeat(size),
-      offset:
+      startIndex:
         line.unit.length * Math.floor(size / 2) +
-        line.unit.indexOf(line.removed),
-      removed: line.removed,
-      inserted: line.inserted,
+        line.unit.indexOf(line.remove),
+      remove: line.remove,
+      insert: line.insert,
     };
   }
   if (name === "nested") {
     const unit = "do if x then local end";
     return {
       source: Array(size).fill(unit).join(" "),
-      offset: (unit.length + 1) * Math.floor(size / 2) + unit.indexOf("x"),
-      removed: "x",
-      inserted: "y",
+      startIndex: (unit.length + 1) * Math.floor(size / 2) + unit.indexOf("x"),
+      remove: "x",
+      insert: "y",
     };
   }
   if (name === "literal" || name === "pattern" || name === "captures") {
@@ -83,9 +83,9 @@ function fixture(name, size) {
       : "a".repeat(size);
     return {
       source: prefix + body + (ordinary ? '"' : '")'),
-      offset: prefix.length + (nested ? size : Math.floor(size / 2)),
-      removed: "a",
-      inserted: "b",
+      startIndex: prefix.length + (nested ? size : Math.floor(size / 2)),
+      remove: "a",
+      insert: "b",
     };
   }
   const [token, delimiter] = name.split("-");
@@ -96,26 +96,26 @@ function fixture(name, size) {
   const source = `${token === "comment" ? "--" : "return "}[=[${"a".repeat(size)}]=]`;
   return {
     source,
-    offset:
+    startIndex:
       delimiter === "open" ? source.indexOf("=") : source.lastIndexOf("="),
-    removed: "=",
-    inserted: "",
+    remove: "=",
+    insert: "",
   };
 }
 
-function replace(tree, offset, position, removed, inserted) {
+function replace(tree, startIndex, position, remove, insert) {
   tree.edit({
-    startIndex: offset,
-    oldEndIndex: offset + removed.length,
-    newEndIndex: offset + inserted.length,
+    startIndex,
+    oldEndIndex: startIndex + remove.length,
+    newEndIndex: startIndex + insert.length,
     startPosition: position,
     oldEndPosition: {
       row: position.row,
-      column: position.column + removed.length,
+      column: position.column + remove.length,
     },
     newEndPosition: {
       row: position.row,
-      column: position.column + inserted.length,
+      column: position.column + insert.length,
     },
   });
 }
@@ -172,32 +172,36 @@ function median(values) {
 
 function measure(name, size) {
   const parser = createParser();
-  const { source, offset, removed, inserted } = fixture(name, size);
-  assert.equal(source.slice(offset, offset + removed.length), removed);
-  const before = source.slice(0, offset);
+  const { source, startIndex, remove, insert } = fixture(name, size);
+  assert.equal(source.slice(startIndex, startIndex + remove.length), remove);
+  const before = source.slice(0, startIndex);
   const position = {
     row: before.split("\n").length - 1,
-    column: offset - before.lastIndexOf("\n") - 1,
+    column: startIndex - before.lastIndexOf("\n") - 1,
   };
-  const updated = before + inserted + source.slice(offset + removed.length);
+  const updated = before + insert + source.slice(startIndex + remove.length);
   const fresh = [];
   const edit = [];
   const restore = [];
   let peakKiB;
-  for (let iteration = 0; iteration < warmups + samples; iteration++) {
+  for (
+    let iteration = 0;
+    iteration < warmupSamples + measurementSamples;
+    iteration++
+  ) {
     let start = performance.now();
     const tree = parser.parse(source);
     const freshMs = performance.now() - start;
     if (iteration === 0) peakKiB = process.resourceUsage().maxRSS;
-    replace(tree, offset, position, removed, inserted);
+    replace(tree, startIndex, position, remove, insert);
     start = performance.now();
     const edited = parser.parse(updated, tree);
     const editMs = performance.now() - start;
-    replace(edited, offset, position, inserted, removed);
+    replace(edited, startIndex, position, insert, remove);
     start = performance.now();
     parser.parse(source, edited);
     const restoreMs = performance.now() - start;
-    if (iteration >= warmups) {
+    if (iteration >= warmupSamples) {
       fresh.push(freshMs);
       edit.push(editMs);
       restore.push(restoreMs);
@@ -205,11 +209,11 @@ function measure(name, size) {
   }
   const tree = parser.parse(source);
   const original = structure(tree.rootNode);
-  replace(tree, offset, position, removed, inserted);
+  replace(tree, startIndex, position, remove, insert);
   const edited = parser.parse(updated, tree);
   const changed = structure(edited.rootNode);
   const freshEdit = structure(parser.parse(updated).rootNode);
-  replace(edited, offset, position, inserted, removed);
+  replace(edited, startIndex, position, insert, remove);
   const repaired = structure(parser.parse(source, edited).rootNode);
   return {
     name,

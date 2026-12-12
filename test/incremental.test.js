@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createParser, snapshot } from "./support/parser.js";
+import { snapshot } from "./support/cst.js";
+import { createParser } from "./support/parser.js";
 
 function point(source, index) {
   const lines = source.slice(0, index).split("\n");
@@ -12,64 +13,69 @@ for (const { name, initial, edits } of [
     name: "changing the method name and plain option reclassifies the preceding literal",
     initial: 's:find("%d+",1)',
     edits: [
-      { index: 14, removed: "", inserted: ",true", hasError: false },
-      { index: 14, removed: ",true", inserted: "", hasError: false },
-      { index: 2, removed: "find", inserted: "read", hasError: false },
-      { index: 2, removed: "read", inserted: "match", hasError: false },
+      { startIndex: 14, remove: "", insert: ",true", hasError: false },
+      { startIndex: 14, remove: ",true", insert: "", hasError: false },
+      { startIndex: 2, remove: "find", insert: "read", hasError: false },
+      { startIndex: 2, remove: "read", insert: "match", hasError: false },
     ],
   },
   {
     name: "removing and restoring a set closer after a quoted bracket reclassifies the literal",
     initial: 's:match("[!-%]]")',
     edits: [
-      { index: 14, removed: "]", inserted: "", hasError: false },
-      { index: 14, removed: "", inserted: "]", hasError: false },
+      { startIndex: 14, remove: "]", insert: "", hasError: false },
+      { startIndex: 14, remove: "", insert: "]", hasError: false },
     ],
   },
   {
     name: "repairing an escaped capture restores a pattern in the original source ranges",
     initial: String.raw`s:match("\u{28}%d+)")`,
     edits: [
-      { index: 13, removed: "8", inserted: "9", hasError: false },
-      { index: 13, removed: "9", inserted: "8", hasError: false },
-      { index: 19, removed: '"', inserted: "", hasError: true },
-      { index: 19, removed: "", inserted: '"', hasError: false },
+      { startIndex: 13, remove: "8", insert: "9", hasError: false },
+      { startIndex: 13, remove: "9", insert: "8", hasError: false },
+      { startIndex: 19, remove: '"', insert: "", hasError: true },
+      { startIndex: 19, remove: "", insert: '"', hasError: false },
     ],
   },
   {
     name: "adding, moving and removing the hash line reparses the file boundary",
     initial: "return #t",
     edits: [
-      { index: 0, removed: "", inserted: "#!lua\n", hasError: false },
-      { index: 5, removed: "\n", inserted: "", hasError: false },
-      { index: 5, removed: "", inserted: "\n", hasError: false },
-      { index: 0, removed: "", inserted: "\n", hasError: true },
-      { index: 0, removed: "\n", inserted: "", hasError: false },
-      { index: 0, removed: "#!lua\n", inserted: "", hasError: false },
+      { startIndex: 0, remove: "", insert: "#!lua\n", hasError: false },
+      { startIndex: 5, remove: "\n", insert: "", hasError: false },
+      { startIndex: 5, remove: "", insert: "\n", hasError: false },
+      { startIndex: 0, remove: "", insert: "\n", hasError: true },
+      { startIndex: 0, remove: "\n", insert: "", hasError: false },
+      { startIndex: 0, remove: "#!lua\n", insert: "", hasError: false },
     ],
   },
   {
     name: "editing radix and exponent boundaries regroups digits after a repair",
     initial: "return 0X1.fp+2",
     edits: [
-      { index: 13, removed: "+", inserted: "", hasError: false },
-      { index: 12, removed: "p", inserted: "e", hasError: false },
-      { index: 12, removed: "", inserted: " ", hasError: true },
-      { index: 12, removed: " ", inserted: "", hasError: false },
-      { index: 7, removed: "0X", inserted: "", hasError: true },
-      { index: 9, removed: "f", inserted: "", hasError: false },
-      { index: 10, removed: "", inserted: "-", hasError: false },
+      { startIndex: 13, remove: "+", insert: "", hasError: false },
+      { startIndex: 12, remove: "p", insert: "e", hasError: false },
+      { startIndex: 12, remove: "", insert: " ", hasError: true },
+      { startIndex: 12, remove: " ", insert: "", hasError: false },
+      { startIndex: 7, remove: "0X", insert: "", hasError: true },
+      { startIndex: 9, remove: "f", insert: "", hasError: false },
+      { startIndex: 10, remove: "", insert: "-", hasError: false },
     ],
   },
   {
     name: "editing a Unicode escape across its limit and closing brace restores its children",
     initial: "return '\\u{7fffffff}'",
     edits: [
-      { index: 11, removed: "7", inserted: "8", hasError: true },
-      { index: 11, removed: "8", inserted: "0007", hasError: false },
-      { index: 22, removed: "}", inserted: "", hasError: true },
-      { index: 22, removed: "", inserted: "}", hasError: false },
-      { index: 9, removed: "u{0007fffffff}", inserted: "x41", hasError: false },
+      { startIndex: 11, remove: "7", insert: "8", hasError: true },
+      { startIndex: 11, remove: "8", insert: "0007", hasError: false },
+      { startIndex: 22, remove: "}", insert: "", hasError: true },
+      { startIndex: 22, remove: "", insert: "}", hasError: false },
+      {
+        startIndex: 9,
+        remove: "u{0007fffffff}",
+        insert: "x41",
+        hasError: false,
+      },
     ],
   },
   {
@@ -77,15 +83,15 @@ for (const { name, initial, edits } of [
     initial: "return [=[x]=]",
     edits: [
       {
-        index: 8,
-        removed: "",
-        inserted: "=",
+        startIndex: 8,
+        remove: "",
+        insert: "=",
         hasError: true,
       },
       {
-        index: 14,
-        removed: "",
-        inserted: "=",
+        startIndex: 14,
+        remove: "",
+        insert: "=",
         hasError: false,
       },
     ],
@@ -95,15 +101,15 @@ for (const { name, initial, edits } of [
     initial: "--[=[x]=]\nreturn x",
     edits: [
       {
-        index: 3,
-        removed: "",
-        inserted: "=",
+        startIndex: 3,
+        remove: "",
+        insert: "=",
         hasError: true,
       },
       {
-        index: 9,
-        removed: "",
-        inserted: "=",
+        startIndex: 9,
+        remove: "",
+        insert: "=",
         hasError: false,
       },
     ],
@@ -113,15 +119,15 @@ for (const { name, initial, edits } of [
     initial: "f()\n(g)()",
     edits: [
       {
-        index: 3,
-        removed: "",
-        inserted: ";",
+        startIndex: 3,
+        remove: "",
+        insert: ";",
         hasError: false,
       },
       {
-        index: 3,
-        removed: ";",
-        inserted: "",
+        startIndex: 3,
+        remove: ";",
+        insert: "",
         hasError: false,
       },
     ],
@@ -129,42 +135,42 @@ for (const { name, initial, edits } of [
   {
     name: "removing a semicolon after consecutive long comments joins the calls",
     initial: "f()--[[]]--[=[x]=];(g)()",
-    edits: [{ index: 18, removed: ";", inserted: "", hasError: false }],
+    edits: [{ startIndex: 18, remove: ";", insert: "", hasError: false }],
   },
   {
     name: "extending a comparison to a shift after a long comment changes precedence",
     initial: "return a < true--[=[c]=]>z",
-    edits: [{ index: 25, removed: "", inserted: ">", hasError: false }],
+    edits: [{ startIndex: 25, remove: "", insert: ">", hasError: false }],
   },
   {
     name: "an index after a long comment becomes a long string argument and back",
     initial: "return t--[[c]][k]",
     edits: [
-      { index: 16, removed: "k", inserted: "=[k]=", hasError: false },
-      { index: 16, removed: "=[k]=", inserted: "k", hasError: false },
+      { startIndex: 16, remove: "k", insert: "=[k]=", hasError: false },
+      { startIndex: 16, remove: "=[k]=", insert: "k", hasError: false },
     ],
   },
   {
     name: "splitting a name after a long comment turns the next call into an operand",
     initial: "x = a--[[c]] order()",
     edits: [
-      { index: 15, removed: "", inserted: " ", hasError: false },
-      { index: 15, removed: " ", inserted: "", hasError: false },
+      { startIndex: 15, remove: "", insert: " ", hasError: false },
+      { startIndex: 15, remove: " ", insert: "", hasError: false },
     ],
   },
   {
     name: "a parameter inserted after a long comment extends the existing name list",
     initial: "function f(a--[[]]) end",
-    edits: [{ index: 18, removed: "", inserted: ",b", hasError: false }],
+    edits: [{ startIndex: 18, remove: "", insert: ",b", hasError: false }],
   },
   {
     name: "replacing a method colon with a dot changes the call target",
     initial: "return t:m(1)",
     edits: [
       {
-        index: 8,
-        removed: ":",
-        inserted: ".",
+        startIndex: 8,
+        remove: ":",
+        insert: ".",
         hasError: false,
       },
     ],
@@ -174,15 +180,15 @@ for (const { name, initial, edits } of [
     initial: "function f() return '雪' end\nf()",
     edits: [
       {
-        index: 24,
-        removed: "end",
-        inserted: "",
+        startIndex: 24,
+        remove: "end",
+        insert: "",
         hasError: true,
       },
       {
-        index: 24,
-        removed: "",
-        inserted: "end",
+        startIndex: 24,
+        remove: "",
+        insert: "end",
         hasError: false,
       },
     ],
@@ -193,19 +199,22 @@ for (const { name, initial, edits } of [
     let source = initial;
     let tree = parser.parse(source);
     assert.equal(tree.rootNode.hasError, false);
-    for (const { index, removed, inserted, hasError } of edits) {
-      assert.equal(source.slice(index, index + removed.length), removed);
+    for (const { startIndex, remove, insert, hasError } of edits) {
+      assert.equal(
+        source.slice(startIndex, startIndex + remove.length),
+        remove,
+      );
       const next =
-        source.slice(0, index) +
-        inserted +
-        source.slice(index + removed.length);
+        source.slice(0, startIndex) +
+        insert +
+        source.slice(startIndex + remove.length);
       tree.edit({
-        startIndex: index,
-        oldEndIndex: index + removed.length,
-        newEndIndex: index + inserted.length,
-        startPosition: point(source, index),
-        oldEndPosition: point(source, index + removed.length),
-        newEndPosition: point(next, index + inserted.length),
+        startIndex,
+        oldEndIndex: startIndex + remove.length,
+        newEndIndex: startIndex + insert.length,
+        startPosition: point(source, startIndex),
+        oldEndPosition: point(source, startIndex + remove.length),
+        newEndPosition: point(next, startIndex + insert.length),
       });
       tree = parser.parse(next, tree);
       source = next;

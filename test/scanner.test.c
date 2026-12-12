@@ -12,18 +12,18 @@ typedef struct {
   size_t pos, end;
 } Input;
 
-static void step(TSLexer *lexer, bool skip) {
+static void mock_advance(TSLexer *lexer, bool skip) {
   Input *in = (Input *)lexer;
   assert(!skip && in->input[in->pos]);
   lexer->lookahead = in->input[++in->pos];
 }
 
-static void mark(TSLexer *lexer) {
+static void mock_mark_end(TSLexer *lexer) {
   Input *in = (Input *)lexer;
   in->end = in->pos;
 }
 
-static bool eof(const TSLexer *lexer) {
+static bool mock_eof(const TSLexer *lexer) {
   return lexer->lookahead == 0;
 }
 
@@ -33,7 +33,10 @@ static void
 expect_token(void *state, const char *input, enum Token token, size_t length) {
   Input in = {
     .lexer =
-      {.advance = step, .mark_end = mark, .eof = eof, .lookahead = input[0]},
+      {.advance = mock_advance,
+        .mark_end = mock_mark_end,
+        .eof = mock_eof,
+        .lookahead = input[0]},
     .input = input,
     .end = SIZE_MAX
   };
