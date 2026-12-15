@@ -74,16 +74,11 @@ function fixture(name, size) {
       insert: "y",
     };
   }
-  if (name === "literal" || name === "pattern" || name === "captures") {
-    const ordinary = name === "literal";
-    const prefix = ordinary ? 'x="' : 's:match("';
-    const nested = name === "captures";
-    const body = nested
-      ? `${"(".repeat(size)}a${")".repeat(size)}`
-      : "a".repeat(size);
+  if (name === "literal") {
+    const prefix = 'x="';
     return {
-      source: prefix + body + (ordinary ? '"' : '")'),
-      startIndex: prefix.length + (nested ? size : Math.floor(size / 2)),
+      source: `${prefix}${"a".repeat(size)}"`,
+      startIndex: prefix.length + Math.floor(size / 2),
       remove: "a",
       insert: "b",
     };
@@ -259,10 +254,16 @@ const cases = [
       kind: "ordinary",
     })),
   ),
-  ...["literal", "pattern", "calls", "captures"].map((name) => ({
+  ...[
+    ["literal", "editing a short string scales with its body length"],
+    [
+      "calls",
+      "editing a string argument scales with the number of method calls",
+    ],
+  ].map(([name, title]) => ({
     name,
-    title: `central edits in ${name} scale with input size`,
-    sizes: name === "captures" ? [16, 64, 256] : [256, 1024, 4096],
+    title,
+    sizes: [256, 1024, 4096],
     kind: "large",
   })),
   {

@@ -10,31 +10,15 @@ function point(source, index) {
 
 for (const { name, initial, edits } of [
   {
-    name: "changing the method name and plain option reclassifies the preceding literal",
+    name: "editing the find option, method name and closing quote preserves ordinary string parsing after repair",
     initial: 's:find("%d+",1)',
     edits: [
       { startIndex: 14, remove: "", insert: ",true", hasError: false },
-      { startIndex: 14, remove: ",true", insert: "", hasError: false },
-      { startIndex: 2, remove: "find", insert: "read", hasError: false },
-      { startIndex: 2, remove: "read", insert: "match", hasError: false },
-    ],
-  },
-  {
-    name: "removing and restoring a set closer after a quoted bracket reclassifies the literal",
-    initial: 's:match("[!-%]]")',
-    edits: [
-      { startIndex: 14, remove: "]", insert: "", hasError: false },
-      { startIndex: 14, remove: "", insert: "]", hasError: false },
-    ],
-  },
-  {
-    name: "repairing an escaped capture restores a pattern in the original source ranges",
-    initial: String.raw`s:match("\u{28}%d+)")`,
-    edits: [
-      { startIndex: 13, remove: "8", insert: "9", hasError: false },
-      { startIndex: 13, remove: "9", insert: "8", hasError: false },
-      { startIndex: 19, remove: '"', insert: "", hasError: true },
-      { startIndex: 19, remove: "", insert: '"', hasError: false },
+      { startIndex: 14, remove: ",true", insert: ",false", hasError: false },
+      { startIndex: 2, remove: "find", insert: "match", hasError: false },
+      { startIndex: 2, remove: "match", insert: "read", hasError: false },
+      { startIndex: 11, remove: '"', insert: "", hasError: true },
+      { startIndex: 11, remove: "", insert: '"', hasError: false },
     ],
   },
   {

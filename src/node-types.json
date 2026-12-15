@@ -1340,18 +1340,7 @@
   {
     "type": "long_string",
     "named": true,
-    "fields": {
-      "pattern": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "pattern",
-            "named": true
-          }
-        ]
-      }
-    },
+    "fields": {},
     "children": {
       "multiple": true,
       "required": true,
@@ -1747,362 +1736,6 @@
     }
   },
   {
-    "type": "pattern",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "escape_sequence",
-          "named": true
-        },
-        {
-          "type": "pattern_balance",
-          "named": true
-        },
-        {
-          "type": "pattern_capture",
-          "named": true
-        },
-        {
-          "type": "pattern_frontier",
-          "named": true
-        },
-        {
-          "type": "pattern_item",
-          "named": true
-        },
-        {
-          "type": "pattern_position_capture",
-          "named": true
-        },
-        {
-          "type": "pattern_reference",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "pattern_balance",
-    "named": true,
-    "fields": {
-      "close": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "escape_sequence",
-            "named": true
-          },
-          {
-            "type": "pattern_character",
-            "named": true
-          }
-        ]
-      },
-      "open": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "escape_sequence",
-            "named": true
-          },
-          {
-            "type": "pattern_character",
-            "named": true
-          }
-        ]
-      }
-    },
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "escape_sequence",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "pattern_capture",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "escape_sequence",
-          "named": true
-        },
-        {
-          "type": "pattern",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "pattern_class_escape",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "escape_sequence",
-          "named": true
-        },
-        {
-          "type": "pattern_class_name",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "pattern_frontier",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "escape_sequence",
-          "named": true
-        },
-        {
-          "type": "pattern_set",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "pattern_item",
-    "named": true,
-    "fields": {
-      "class": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": ".",
-            "named": false
-          },
-          {
-            "type": "escape_sequence",
-            "named": true
-          },
-          {
-            "type": "pattern_character",
-            "named": true
-          },
-          {
-            "type": "pattern_class_escape",
-            "named": true
-          },
-          {
-            "type": "pattern_quoted_character",
-            "named": true
-          },
-          {
-            "type": "pattern_set",
-            "named": true
-          }
-        ]
-      },
-      "quantifier": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "*",
-            "named": false
-          },
-          {
-            "type": "+",
-            "named": false
-          },
-          {
-            "type": "-",
-            "named": false
-          },
-          {
-            "type": "?",
-            "named": false
-          },
-          {
-            "type": "escape_sequence",
-            "named": true
-          }
-        ]
-      }
-    },
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "escape_sequence",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "pattern_position_capture",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "escape_sequence",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "pattern_quoted_character",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "escape_sequence",
-          "named": true
-        },
-        {
-          "type": "pattern_character",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "pattern_range",
-    "named": true,
-    "fields": {
-      "end": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "escape_sequence",
-            "named": true
-          },
-          {
-            "type": "pattern_character",
-            "named": true
-          },
-          {
-            "type": "pattern_class_escape",
-            "named": true
-          },
-          {
-            "type": "pattern_quoted_character",
-            "named": true
-          }
-        ]
-      },
-      "start": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "escape_sequence",
-            "named": true
-          },
-          {
-            "type": "pattern_character",
-            "named": true
-          },
-          {
-            "type": "pattern_class_escape",
-            "named": true
-          },
-          {
-            "type": "pattern_quoted_character",
-            "named": true
-          }
-        ]
-      }
-    },
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "escape_sequence",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "pattern_reference",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "escape_sequence",
-          "named": true
-        },
-        {
-          "type": "pattern_digit",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "pattern_set",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "escape_sequence",
-          "named": true
-        },
-        {
-          "type": "pattern_character",
-          "named": true
-        },
-        {
-          "type": "pattern_class_escape",
-          "named": true
-        },
-        {
-          "type": "pattern_quoted_character",
-          "named": true
-        },
-        {
-          "type": "pattern_range",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "repeat_statement",
     "named": true,
     "fields": {
@@ -2207,18 +1840,7 @@
   {
     "type": "short_string",
     "named": true,
-    "fields": {
-      "pattern": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "pattern",
-            "named": true
-          }
-        ]
-      }
-    },
+    "fields": {},
     "children": {
       "multiple": true,
       "required": false,
@@ -2632,10 +2254,6 @@
     "named": false
   },
   {
-    "type": "$",
-    "named": false
-  },
-  {
     "type": "%",
     "named": false
   },
@@ -2744,10 +2362,6 @@
     "named": false
   },
   {
-    "type": "?",
-    "named": false
-  },
-  {
     "type": "E",
     "named": false
   },
@@ -2773,10 +2387,6 @@
   },
   {
     "type": "and",
-    "named": false
-  },
-  {
-    "type": "b",
     "named": false
   },
   {
@@ -2813,10 +2423,6 @@
   },
   {
     "type": "end",
-    "named": false
-  },
-  {
-    "type": "f",
     "named": false
   },
   {
@@ -2890,18 +2496,6 @@
   {
     "type": "p",
     "named": false
-  },
-  {
-    "type": "pattern_character",
-    "named": true
-  },
-  {
-    "type": "pattern_class_name",
-    "named": true
-  },
-  {
-    "type": "pattern_digit",
-    "named": true
   },
   {
     "type": "repeat",

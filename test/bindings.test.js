@@ -12,10 +12,6 @@ test("Node.js parses a long string and exposes function captures and chunk metad
   assert.equal(root.type, "chunk");
   assert.equal(root.hasError, false);
   assert.equal(root.text, source);
-  assert.deepEqual(
-    root.descendantsOfType("pattern_class_escape").map((n) => n.text),
-    ["%d"],
-  );
   assert.ok(
     language.nodeTypeInfo.some((node) => node.named && node.type === "chunk"),
   );
@@ -26,5 +22,9 @@ test("Node.js parses a long string and exposes function captures and chunk metad
   assert.deepEqual(
     captures.filter((c) => c.name === "function").map((c) => c.node.text),
     ["sample"],
+  );
+  assert.deepEqual(
+    captures.filter((c) => c.name === "string").map((c) => c.node.text),
+    ["(%d+)"],
   );
 });

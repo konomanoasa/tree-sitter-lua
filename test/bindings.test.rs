@@ -13,22 +13,18 @@ fn long_string_function_has_a_name_capture_and_chunk_metadata() {
   assert_eq!(root.kind(), "chunk");
   assert_eq!(root.byte_range(), 0..source.len());
   assert!(!root.has_error());
-  assert!(
-    root
-      .to_sexp()
-      .contains("pattern: (pattern (pattern_capture")
-  );
   assert!(grammar::NODE_TYPES.contains("\"type\": \"chunk\""));
   let query = Query::new(&language, grammar::HIGHLIGHTS_QUERY).unwrap();
   let mut cursor = QueryCursor::new();
   let mut captures = cursor.captures(&query, root, source.as_bytes());
-  let mut names = Vec::new();
+  let mut highlights = Vec::new();
   while let Some((matched, index)) = captures.next() {
     let capture = matched.captures()[*index];
-    if query.capture_names()[capture.index as usize] == "function" {
-      names.push(capture.node.utf8_text(source.as_bytes()).unwrap());
+    let name = query.capture_names()[capture.index as usize];
+    if matches!(name, "function" | "string") {
+      highlights
+        .push((name, capture.node.utf8_text(source.as_bytes()).unwrap()));
     }
   }
-  assert_eq!(names, ["sample"]);
-  assert!(grammar::NODE_TYPES.contains("\"type\": \"pattern\""));
+  assert_eq!(highlights, [("function", "sample"), ("string", "(%d+)")]);
 }

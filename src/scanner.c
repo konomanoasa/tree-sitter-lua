@@ -6,8 +6,6 @@
 
 typedef struct {
   uint32_t delimiter_width;
-  int32_t string_delimiter;
-  int32_t balance_open;
   uint32_t remaining_long_comments;
 } Scanner;
 
@@ -100,86 +98,62 @@ static bool number_part(TSLexer *lexer, const bool *valid) {
   return emit(lexer, marker);
 }
 
-enum PatternCharacter {
-  INVALID_CHARACTER = -1,
-  STRING_END = -2,
-  SKIPPED_SPACE = -3
-};
-
-enum Spelling { SOURCE, LUA_ESCAPE, UNICODE_ESCAPE };
-
-static int32_t read_code_point(TSLexer *lexer) {
+static bool code_point(TSLexer *lexer) {
   int digit = digit_value(lexer->lookahead);
-  if (digit < 0) return INVALID_CHARACTER;
+  if (digit < 0) return false;
   uint32_t value = 0;
   do {
-    if (value > (uint32_t)INT32_MAX / 16) return INVALID_CHARACTER;
+    if (value > (uint32_t)INT32_MAX / 16) return false;
     value = value * 16 + (unsigned)digit;
     advance(lexer);
     digit = digit_value(lexer->lookahead);
   } while (digit >= 0);
-  return lexer->lookahead == '}' ? (int32_t)value : INVALID_CHARACTER;
+  return lexer->lookahead == '}';
 }
 
-static void take_newline(TSLexer *lexer) {
-  int32_t first = lexer->lookahead;
-  advance(lexer);
-  take_char(lexer, first == '\n' ? '\r' : '\n');
-}
-
-static int32_t read_escape(TSLexer *lexer, enum Spelling *spelling, bool mark) {
-  advance(lexer);
+static bool simple_escape(TSLexer *lexer) {
   int32_t c = lexer->lookahead;
-  *spelling = LUA_ESCAPE;
-  if (c == 'u') {
-    advance(lexer);
-    *spelling = UNICODE_ESCAPE;
-    if (mark) lexer->mark_end(lexer);
-    if (!take_char(lexer, '{')) return INVALID_CHARACTER;
-    int32_t value = read_code_point(lexer);
-    if (value >= 0) advance(lexer);
-    return value;
-  }
-  if (c == 'z') {
-    advance(lexer);
+  if (take_char(lexer, 'z')) {
     while (space(lexer->lookahead)) advance(lexer);
-    return SKIPPED_SPACE;
+    return true;
   }
   if (c == '\n' || c == '\r') {
-    take_newline(lexer);
-    return '\n';
+    advance(lexer);
+    take_char(lexer, c == '\n' ? '\r' : '\n');
+    return true;
   }
   if (decimal(c)) {
-    int32_t value = 0;
+    int value = 0;
     for (unsigned i = 0; i < 3 && decimal(lexer->lookahead); ++i) {
       value = 10 * value + lexer->lookahead - '0';
       advance(lexer);
     }
-    return value <= 255 ? value : INVALID_CHARACTER;
+    return value <= 255;
   }
   if (take_char(lexer, 'x')) {
-    int32_t value = 0;
     for (unsigned i = 0; i < 2; ++i) {
-      int digit = digit_value(lexer->lookahead);
-      if (digit < 0) return INVALID_CHARACTER;
-      value = 16 * value + digit;
+      if (digit_value(lexer->lookahead) < 0) return false;
       advance(lexer);
     }
-    return value;
+    return true;
   }
-  const char *letters = "abfnrtv\\'\"";
-  const char *values = "\a\b\f\n\r\t\v\\'\"";
-  if (!ascii_in(c, letters)) return INVALID_CHARACTER;
+  if (!ascii_in(c, "abfnrtv\\'\"")) return false;
   advance(lexer);
-  return values[strchr(letters, (int)c) - letters];
+  return true;
 }
 
 static bool escape(TSLexer *lexer, const bool *valid) {
-  enum Spelling spelling;
-  if (read_escape(lexer, &spelling, true) == INVALID_CHARACTER) return false;
-  enum Token token =
-    spelling == UNICODE_ESCAPE ? UNICODE_ESCAPE_START : SIMPLE_ESCAPE;
-  return valid[token] && emit(lexer, token);
+  advance(lexer);
+  if (take_char(lexer, 'u')) {
+    lexer->mark_end(lexer);
+    return valid[UNICODE_ESCAPE_START] &&
+      take_char(lexer, '{') &&
+      code_point(lexer) &&
+      emit(lexer, UNICODE_ESCAPE_START);
+  }
+  return valid[SIMPLE_ESCAPE] &&
+    simple_escape(lexer) &&
+    emit(lexer, SIMPLE_ESCAPE);
 }
 
 static bool short_text(TSLexer *lexer, enum Token token) {
@@ -301,155 +275,11 @@ static bool long_body(TSLexer *lexer, Scanner *state, const bool *valid) {
   if (take_long_close(lexer, state->delimiter_width)) {
     if (!valid[LONG_BRACKET_CLOSE]) return false;
     state->delimiter_width = 0;
-    state->string_delimiter = 0;
     return emit(lexer, LONG_BRACKET_CLOSE);
   }
   if (!valid[LONG_CONTENT]) return false;
   scan_to_long_close(lexer, state->delimiter_width, true);
   return emit(lexer, LONG_CONTENT);
-}
-
-static int32_t pattern_character(
-  TSLexer *lexer,
-  const Scanner *state,
-  enum Spelling *spelling,
-  bool mark
-) {
-  *spelling = SOURCE;
-  int32_t c = lexer->lookahead;
-  if (c < 0 || at_eof(lexer)) return INVALID_CHARACTER;
-  if (state->string_delimiter == '[') {
-    if (c == ']') {
-      advance(lexer);
-      if (mark) lexer->mark_end(lexer);
-      if (
-        long_bracket_width(lexer) == state->delimiter_width &&
-        take_char(lexer, ']')
-      ) {
-        if (mark) lexer->mark_end(lexer);
-        return STRING_END;
-      }
-      return c;
-    }
-    if (c == '\n' || c == '\r') {
-      take_newline(lexer);
-      return '\n';
-    }
-  } else {
-    if (c == state->string_delimiter) {
-      advance(lexer);
-      return STRING_END;
-    }
-    if (c == '\\') return read_escape(lexer, spelling, mark);
-    if (c == '\r' || c == '\n') return INVALID_CHARACTER;
-  }
-  advance(lexer);
-  return c;
-}
-
-static int32_t next_pattern_character(TSLexer *lexer, const Scanner *state) {
-  enum Spelling spelling;
-  int32_t c;
-  do {
-    c = pattern_character(lexer, state, &spelling, false);
-  } while (c == SKIPPED_SPACE);
-  return c;
-}
-
-static enum Token pattern_token(
-  TSLexer *lexer,
-  Scanner *state,
-  const bool *valid,
-  int32_t c,
-  enum Spelling spelling
-) {
-#define PAT(name) \
-  (spelling == SOURCE          ? PAT_##name \
-      : spelling == LUA_ESCAPE ? PAT_ESCAPE_##name \
-                               : PAT_UNICODE_##name)
-  if (valid[PAT_BALANCE_OPEN]) {
-    state->balance_open = c;
-    return PAT(BALANCE_OPEN);
-  }
-  if (valid[PAT_BALANCE_CLOSE]) {
-    if (c == state->balance_open) return TOKEN_COUNT;
-    state->balance_open = 0;
-    return PAT(BALANCE_CLOSE);
-  }
-  if (valid[PAT_CLASS_NAME] || valid[PAT_QUOTED]) {
-    if (ascii_in(c, "aAcCdDgGlLpPsSuUwWxX")) return PAT(CLASS_NAME);
-    if (c == 'b') return PAT(BALANCE);
-    if (c == 'f') return PAT(FRONTIER);
-    if (c >= '1' && c <= '9') return PAT(DIGIT);
-    if (decimal(c) || (identifier_start(c) && c != '_')) return TOKEN_COUNT;
-    return PAT(QUOTED);
-  }
-  if (valid[PAT_SET_CHARACTER]) {
-    if (c == ']' && valid[PAT_SET_CLOSE]) return PAT(SET_CLOSE);
-    if (c == '^' && valid[PAT_NEGATE]) return PAT(NEGATE);
-    if (c == '%') return PAT(PERCENT);
-    if (
-      c == '-' &&
-      valid[PAT_RANGE] &&
-      next_pattern_character(lexer, state) != ']'
-    )
-      return PAT(RANGE);
-    return PAT(SET_CHARACTER);
-  }
-  switch (c) {
-    case '(':
-      return PAT(OPEN);
-    case ')':
-      return PAT(CLOSE);
-    case '[':
-      return PAT(SET_OPEN);
-    case '.':
-      return PAT(ANY);
-    case '%':
-      return PAT(PERCENT);
-    case '*':
-      return valid[PAT_STAR] ? PAT(STAR) : PAT(CHARACTER);
-    case '+':
-      return valid[PAT_PLUS] ? PAT(PLUS) : PAT(CHARACTER);
-    case '-':
-      return valid[PAT_MINUS] ? PAT(MINUS) : PAT(CHARACTER);
-    case '?':
-      return valid[PAT_QUESTION] ? PAT(QUESTION) : PAT(CHARACTER);
-    case '^':
-      if (valid[PAT_START]) return PAT(START);
-      break;
-    case '$':
-      if (valid[PAT_END] && next_pattern_character(lexer, state) == STRING_END)
-        return PAT(END);
-      break;
-  }
-  return PAT(CHARACTER);
-#undef PAT
-}
-
-static bool pattern_body(TSLexer *lexer, Scanner *state, const bool *valid) {
-  enum Spelling spelling;
-  int32_t c = pattern_character(lexer, state, &spelling, true);
-  if (c == INVALID_CHARACTER) return false;
-  if (c == STRING_END) {
-    enum Token close = state->string_delimiter == '[' ? LONG_BRACKET_CLOSE
-      : state->string_delimiter == '\''               ? SINGLE_CLOSE
-                                                      : DOUBLE_CLOSE;
-    if (!valid[close]) return false;
-    state->string_delimiter = 0;
-    state->delimiter_width = 0;
-    return emit(lexer, close);
-  }
-  if (c == SKIPPED_SPACE)
-    return valid[PATTERN_SKIP] && emit(lexer, PATTERN_SKIP);
-  if (valid[PATTERN_INITIAL_NEWLINE] && c == '\n')
-    return emit(lexer, PATTERN_INITIAL_NEWLINE);
-  if (
-    spelling != UNICODE_ESCAPE && !(state->string_delimiter == '[' && c == ']')
-  )
-    lexer->mark_end(lexer);
-  enum Token token = pattern_token(lexer, state, valid, c, spelling);
-  return token != TOKEN_COUNT && valid[token] && emit(lexer, token);
 }
 
 void *tree_sitter_lua_external_scanner_create(void) {
@@ -463,12 +293,7 @@ void tree_sitter_lua_external_scanner_destroy(void *payload) {
 unsigned
 tree_sitter_lua_external_scanner_serialize(void *payload, char *buffer) {
   const Scanner *state = payload;
-  if (
-    !state ||
-    (!state->string_delimiter &&
-      !state->delimiter_width &&
-      !state->remaining_long_comments)
-  )
+  if (!state || (!state->delimiter_width && !state->remaining_long_comments))
     return 0;
   memcpy(buffer, state, sizeof(*state));
   return sizeof(*state);
@@ -492,34 +317,10 @@ bool tree_sitter_lua_external_scanner_scan(
 ) {
   Scanner *state = payload;
   if (valid[ERROR_SENTINEL] || !state) return false;
-  if (valid[CODE_POINT])
-    return read_code_point(lexer) >= 0 && emit(lexer, CODE_POINT);
-  if (state->string_delimiter) {
-    if (valid[LONG_CONTENT]) return long_body(lexer, state, valid);
-    if (valid[SINGLE_TEXT] || valid[DOUBLE_TEXT]) {
-      if (lexer->lookahead == state->string_delimiter) {
-        enum Token close =
-          state->string_delimiter == '\'' ? SINGLE_CLOSE : DOUBLE_CLOSE;
-        if (!valid[close]) return false;
-        advance(lexer);
-        state->string_delimiter = 0;
-        return emit(lexer, close);
-      }
-      if (lexer->lookahead == '\\') return escape(lexer, valid);
-      return short_text(lexer, valid[SINGLE_TEXT] ? SINGLE_TEXT : DOUBLE_TEXT);
-    }
-    return pattern_body(lexer, state, valid);
-  }
-  if (
-    (valid[SINGLE_OPEN] && lexer->lookahead == '\'') ||
-    (valid[DOUBLE_OPEN] && lexer->lookahead == '"')
-  ) {
-    state->string_delimiter = lexer->lookahead;
-    advance(lexer);
-    return emit(
-      lexer,
-      state->string_delimiter == '\'' ? SINGLE_OPEN : DOUBLE_OPEN
-    );
+  if (valid[CODE_POINT]) return code_point(lexer) && emit(lexer, CODE_POINT);
+  if (valid[SINGLE_TEXT] || valid[DOUBLE_TEXT]) {
+    if (lexer->lookahead == '\\') return escape(lexer, valid);
+    return short_text(lexer, valid[SINGLE_TEXT] ? SINGLE_TEXT : DOUBLE_TEXT);
   }
   if (valid[HASH_LINE] && lexer->lookahead == '#') return hash_line(lexer);
   if (valid[FILE_START]) return emit(lexer, FILE_START);
@@ -556,7 +357,6 @@ bool tree_sitter_lua_external_scanner_scan(
     uint32_t width = take_long_open(lexer);
     if (!width) return false;
     state->delimiter_width = width;
-    state->string_delimiter = '[';
     return emit(lexer, LONG_BRACKET_OPEN);
   }
   return false;

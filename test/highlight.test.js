@@ -64,8 +64,12 @@ test("final captures distinguish method roles, computed keys, strings, and comme
     [" "],
     ["t", "variable"],
     [":", "punctuation.delimiter"],
-    ["m", "function.method.call"],
+    ["match", "function.method.call"],
     ["(", "punctuation.bracket"],
+    ["'", "punctuation.delimiter"],
+    ["(%d+)", "string"],
+    ["\\n", "string.escape"],
+    ["'", "punctuation.delimiter"],
     [")", "punctuation.bracket"],
     [" "],
     ["-- tail", "comment"],
@@ -129,40 +133,6 @@ test("incomplete syntax highlights only leaves present in the source", () => {
       assert.equal(node.text, source.slice(node.startIndex, node.endIndex));
     }
   }
-});
-
-test("pattern leaves and ordinary string bodies get their contextual captures", () => {
-  const source = String.raw`s:match('^a(%d+)%.\x25s?$'); s:find('%d+', 1, true)`;
-  const root = createParser().parse(source).rootNode;
-  assert.equal(root.hasError, false);
-  const colors = Array(source.length).fill("");
-  for (const { name, node } of query.captures(root)) {
-    assert.equal(node.childCount, 0);
-    colors.fill(name, node.startIndex, node.endIndex);
-  }
-  const first = source.indexOf("'") + 1;
-  const last = source.indexOf("'", first);
-  assert.deepEqual(colors.slice(first, last), [
-    "operator",
-    "string.regexp",
-    "punctuation.bracket",
-    "character.special",
-    "character.special",
-    "operator",
-    "punctuation.bracket",
-    "string.escape",
-    "string.escape",
-    ...Array(4).fill("string.escape"),
-    "character.special",
-    "operator",
-    "operator",
-  ]);
-  const plain = source.lastIndexOf("%d+");
-  assert.deepEqual(colors.slice(plain, plain + 3), [
-    "string",
-    "string",
-    "string",
-  ]);
 });
 
 test("the CLI accepts every highlight capture in the Lua query", (t) => {

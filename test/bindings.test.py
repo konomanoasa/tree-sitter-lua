@@ -18,13 +18,15 @@ class BindingsTest(unittest.TestCase):
         self.assertEqual(root.type, "chunk")
         self.assertEqual(root.text, source)
         self.assertFalse(root.has_error)
-        self.assertIn("pattern: (pattern (pattern_capture", str(root))
         package = files(tree_sitter_lua)
         self.assertTrue(package.joinpath("binding.pyi").is_file())
         self.assertTrue(package.joinpath("py.typed").is_file())
         query = Query(language, tree_sitter_lua.HIGHLIGHTS_QUERY)
-        names = QueryCursor(query).captures(root)["function"]
-        self.assertEqual([node.text for node in names], [b"sample"])
+        captures = QueryCursor(query).captures(root)
+        self.assertEqual(
+            [node.text for node in captures["function"]], [b"sample"]
+        )
+        self.assertEqual([node.text for node in captures["string"]], [b"(%d+)"])
 
 
 if __name__ == "__main__":

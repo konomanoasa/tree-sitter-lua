@@ -16,6 +16,34 @@ return [=[a]]b]=], [[]]
         (long_bracket_close)))))
 
 ==================
+Method calls without parentheses keep punctuation inside literal string content
+:cst
+==================
+s:match [=[%d+]=]
+s:match "["
+---
+
+0:0  - 1:11   chunk
+0:0  - 0:17     function_call
+0:0  - 0:1        function: identifier `s`
+0:1  - 0:2        ":"
+0:2  - 0:7        method: identifier `match`
+0:8  - 0:17       arguments: arguments
+0:8  - 0:17         long_string
+0:8  - 0:11           long_bracket_open `[=[`
+0:11 - 0:14           string_content `%d+`
+0:14 - 0:17           long_bracket_close `]=]`
+1:0  - 1:11     function_call
+1:0  - 1:1        function: identifier `s`
+1:1  - 1:2        ":"
+1:2  - 1:7        method: identifier `match`
+1:8  - 1:11       arguments: arguments
+1:8  - 1:11         short_string
+1:8  - 1:9            "\""
+1:9  - 1:10           string_content `[`
+1:10 - 1:11           "\""
+
+==================
 Long string must have a matching close
 :error
 ==================

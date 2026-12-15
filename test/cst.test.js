@@ -8,7 +8,7 @@ import { buildParser, runTreeSitter } from "../scripts/tree-sitter.js";
 import { snapshot } from "./support/cst.js";
 import { createParser } from "./support/parser.js";
 
-test("published field metadata describes ordinary expressions and pattern literals", () => {
+test("published metadata describes expression fields and ordinary string literals", () => {
   const fields = new Map();
   for (const node of lua.nodeTypeInfo) {
     if (!("fields" in node)) continue;
@@ -20,10 +20,6 @@ test("published field metadata describes ordinary expressions and pattern litera
     ["binary_expression.right", true, false, "binary_expression"],
     ["function_call.function", true, false, "field_expression"],
     ["function_name.table", false, true, "identifier"],
-    ["short_string.pattern", false, false, "pattern"],
-    ["long_string.pattern", false, false, "pattern"],
-    ["pattern_item.class", true, false, "pattern_class_escape"],
-    ["pattern_item.quantifier", false, false, "+"],
   ]) {
     const field = fields.get(path);
     assert.ok(field, String(path));
@@ -33,6 +29,14 @@ test("published field metadata describes ordinary expressions and pattern litera
       String(path),
     );
   }
+  for (const type of ["short_string", "long_string"])
+    assert.equal(fields.has(`${type}.pattern`), false);
+  assert.equal(
+    lua.nodeTypeInfo.some(
+      ({ type }) => type === "pattern" || type.startsWith("pattern_"),
+    ),
+    false,
+  );
 });
 
 test("a file header preserves NUL and lone CR, and ends before CRLF or at EOF", () => {
@@ -103,7 +107,7 @@ test("NUL and noninitial BOM remain in string and comment leaves at their origin
   }
 });
 
-test("invalid UTF-8 in Lua tokens and pattern literals triggers standard recovery", () => {
+test("invalid UTF-8 in Lua tokens triggers standard recovery", () => {
   using scratch = mkdtempDisposableSync(join(tmpdir(), "lua-utf8-"));
   const library = join(
     scratch.path,
@@ -118,8 +122,6 @@ test("invalid UTF-8 in Lua tokens and pattern literals triggers standard recover
     ["--[=[x", "y]=]"],
     ["return [=[", "]=]"],
     ["return '�\0", "'"],
-    ["s:match('%", "')"],
-    ["s:match [=[", "]=]"],
   ]) {
     writeFileSync(
       file,
