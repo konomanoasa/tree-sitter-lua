@@ -5,7 +5,8 @@
 [![npm](https://img.shields.io/npm/v/@konomanoasa/tree-sitter-lua)](https://www.npmjs.com/package/@konomanoasa/tree-sitter-lua)
 [![PyPI](https://img.shields.io/pypi/v/konomanoasa-tree-sitter-lua)](https://pypi.org/project/konomanoasa-tree-sitter-lua/)
 
-[Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for Lua 5.5.
+[Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for
+Lua 5.5.1.
 
 ## Installation
 

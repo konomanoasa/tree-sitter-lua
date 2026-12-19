@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempDisposableSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import lua from "@konomanoasa/tree-sitter-lua";
-import { buildParser, runTreeSitter } from "../scripts/tree-sitter.js";
+import { buildParser, createTreeSitter } from "../scripts/tree-sitter.js";
 import { snapshot } from "./support/cst.js";
 import { createParser } from "./support/parser.js";
 
@@ -108,13 +107,9 @@ test("NUL and noninitial BOM remain in string and comment leaves at their origin
 });
 
 test("invalid UTF-8 in Lua tokens triggers standard recovery", () => {
-  using scratch = mkdtempDisposableSync(join(tmpdir(), "lua-utf8-"));
-  const library = join(
-    scratch.path,
-    process.platform === "win32" ? "lua.dll" : "lua.so",
-  );
-  buildParser(library);
-  const file = join(scratch.path, "bytes.lua");
+  using runner = createTreeSitter();
+  const library = buildParser(runner);
+  const file = join(runner.directory, "bytes.lua");
   for (const [prefix, suffix] of [
     ["", ""],
     ["#x", "\r\nreturn 1"],
@@ -131,7 +126,7 @@ test("invalid UTF-8 in Lua tokens triggers standard recovery", () => {
         Buffer.from(suffix),
       ]),
     );
-    const result = runTreeSitter([
+    const result = runner.run([
       "parse",
       "--encoding",
       "utf8",

@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import lua from "@konomanoasa/tree-sitter-lua";
 import Parser from "tree-sitter";
-import { root, runTreeSitter } from "../scripts/tree-sitter.js";
+import { createTreeSitter, root } from "../scripts/tree-sitter.js";
 import { createParser } from "./support/parser.js";
 
 const query = new Parser.Query(lua, lua.HIGHLIGHTS_QUERY);
@@ -135,20 +134,19 @@ test("incomplete syntax highlights only leaves present in the source", () => {
   }
 });
 
-test("the CLI accepts every highlight capture in the Lua query", (t) => {
-  const directory = mkdtempSync(join(tmpdir(), "lua-highlight-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+test("the CLI accepts every highlight capture in the Lua query", () => {
+  using runner = createTreeSitter();
   const config = JSON.parse(
     readFileSync(join(root, ".tsqueryrc.json"), "utf8"),
   );
-  const captures = join(directory, "captures.txt");
+  const captures = join(runner.directory, "captures.txt");
   writeFileSync(
     captures,
     `${Object.keys(config.valid_captures.highlights).join("\n")}\n`,
   );
-  const source = join(directory, "sample.lua");
+  const source = join(runner.directory, "sample.lua");
   writeFileSync(source, "return 1\n");
-  const result = runTreeSitter([
+  const result = runner.run([
     "highlight",
     "--check",
     "--captures-path",
