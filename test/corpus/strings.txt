@@ -76,12 +76,37 @@ return 'a\x00\255\u{7fffffff}\z
     values: (expression_list
       (short_string
         (string_content)
-        (escape_sequence)
-        (escape_sequence)
+        (escape_sequence
+          value: (escape_digits))
+        (escape_sequence
+          value: (escape_digits))
         (escape_sequence
           value: (code_point))
         (escape_sequence)
         (string_content)))))
+
+==================
+Decimal and hex arguments end before the next literal character
+:cst
+==================
+return '\0654\x41Z'
+---
+
+0:0  - 0:19   chunk
+0:0  - 0:19     return_statement
+0:0  - 0:6        "return"
+0:7  - 0:19       values: expression_list
+0:7  - 0:19         short_string
+0:7  - 0:8            "'"
+0:8  - 0:12           escape_sequence
+0:8  - 0:9              "\\"
+0:9  - 0:12             value: escape_digits `065`
+0:12 - 0:13           string_content `4`
+0:13 - 0:17           escape_sequence
+0:13 - 0:15             "\\x"
+0:15 - 0:17             value: escape_digits `41`
+0:17 - 0:18           string_content `Z`
+0:18 - 0:19           "'"
 
 ==================
 Unicode escapes own the introducer, braces and original digits

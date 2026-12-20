@@ -150,6 +150,10 @@ export function createTreeSitter() {
   };
 }
 
+export function tokenName({ name }) {
+  return name.replace(/^_/, "").toUpperCase();
+}
+
 function tokenHeader({ externals, reserved, rules }) {
   const keywords = reserved.global
     .map((entry) => {
@@ -165,10 +169,8 @@ function tokenHeader({ externals, reserved, rules }) {
     "#define TREE_SITTER_LUA_TOKENS_H",
     "",
     "enum Token {",
-    ...externals.map(
-      ({ name }) => `  ${name.replace(/^_/, "").toUpperCase()},`,
-    ),
-    "  TOKEN_COUNT",
+    ...externals.map((external) => `  ${tokenName(external)},`),
+    "  TOKEN_COUNT,",
     "};",
     "",
     "static const char *const LUA_KEYWORDS[] = {",

@@ -40,19 +40,19 @@ static inline bool space(int32_t c) {
   return c == ' ' || (c >= '\t' && c <= '\r');
 }
 
-static bool hash_line(TSLexer *lexer) {
+static bool hash_content(TSLexer *lexer) {
   while (lexer->lookahead != '\n' && !at_eof(lexer)) {
     if (lexer->lookahead < 0) return false;
     if (lexer->lookahead == '\r') {
       lexer->mark_end(lexer);
       advance(lexer);
-      if (lexer->lookahead == '\n') return emit(lexer, HASH_LINE);
+      if (lexer->lookahead == '\n') return emit(lexer, HASH_CONTENT);
     } else {
       advance(lexer);
     }
   }
   lexer->mark_end(lexer);
-  return emit(lexer, HASH_LINE);
+  return emit(lexer, HASH_CONTENT);
 }
 
 static inline bool decimal(int32_t c) {
@@ -122,21 +122,6 @@ static bool simple_escape(TSLexer *lexer) {
     take_char(lexer, c == '\n' ? '\r' : '\n');
     return true;
   }
-  if (decimal(c)) {
-    int value = 0;
-    for (unsigned i = 0; i < 3 && decimal(lexer->lookahead); ++i) {
-      value = 10 * value + lexer->lookahead - '0';
-      advance(lexer);
-    }
-    return value <= 255;
-  }
-  if (take_char(lexer, 'x')) {
-    for (unsigned i = 0; i < 2; ++i) {
-      if (digit_value(lexer->lookahead) < 0) return false;
-      advance(lexer);
-    }
-    return true;
-  }
   if (!ascii_in(c, "abfnrtv\\'\"")) return false;
   advance(lexer);
   return true;
@@ -144,6 +129,25 @@ static bool simple_escape(TSLexer *lexer) {
 
 static bool escape(TSLexer *lexer, const bool *valid) {
   advance(lexer);
+  if (decimal(lexer->lookahead)) {
+    lexer->mark_end(lexer);
+    int value = 0;
+    for (unsigned i = 0; i < 3 && decimal(lexer->lookahead); ++i) {
+      value = 10 * value + lexer->lookahead - '0';
+      advance(lexer);
+    }
+    return valid[DECIMAL_ESCAPE_START] &&
+      value <= 255 &&
+      emit(lexer, DECIMAL_ESCAPE_START);
+  }
+  if (take_char(lexer, 'x')) {
+    lexer->mark_end(lexer);
+    for (unsigned i = 0; i < 2; ++i) {
+      if (digit_value(lexer->lookahead) < 0) return false;
+      advance(lexer);
+    }
+    return valid[HEX_ESCAPE_START] && emit(lexer, HEX_ESCAPE_START);
+  }
   if (take_char(lexer, 'u')) {
     lexer->mark_end(lexer);
     return valid[UNICODE_ESCAPE_START] &&
@@ -193,8 +197,12 @@ static bool take_comment_prefix(TSLexer *lexer) {
   return take_char(lexer, '-') && take_char(lexer, '-');
 }
 
-static void skip_line(TSLexer *lexer) {
-  while (!at_line_end(lexer)) advance(lexer);
+static bool skip_line(TSLexer *lexer) {
+  while (!at_line_end(lexer)) {
+    if (lexer->lookahead < 0) return false;
+    advance(lexer);
+  }
+  return true;
 }
 
 static void look_past_keyword_prefix(TSLexer *lexer) {
@@ -223,10 +231,8 @@ static void look_past_token_start(TSLexer *lexer) {
 static void
 scan_to_long_close(TSLexer *lexer, uint32_t width, bool mark_content) {
   for (;;) {
-    while (lexer->lookahead != ']' && !at_eof(lexer)) {
-      if (mark_content && lexer->lookahead < 0) break;
+    while (lexer->lookahead != ']' && lexer->lookahead >= 0 && !at_eof(lexer))
       advance(lexer);
-    }
     if (mark_content) lexer->mark_end(lexer);
     if (lexer->lookahead != ']' || take_long_close(lexer, width)) return;
   }
@@ -250,20 +256,17 @@ static uint32_t look_past_comments(TSLexer *lexer, uint32_t width) {
 
 static bool comment(TSLexer *lexer, Scanner *state, const bool *valid) {
   if (!take_comment_prefix(lexer)) return false;
+  lexer->mark_end(lexer);
+  if (at_line_end(lexer))
+    return valid[EMPTY_SHORT_COMMENT] && emit(lexer, EMPTY_SHORT_COMMENT);
   uint32_t width = take_long_open(lexer);
-  if (!width) {
-    if (!valid[SHORT_COMMENT]) return false;
-    while (!at_line_end(lexer)) {
-      if (lexer->lookahead < 0) return false;
-      advance(lexer);
-    }
-    return emit(lexer, SHORT_COMMENT);
-  }
+  if (!width)
+    return valid[SHORT_COMMENT_OPEN] && emit(lexer, SHORT_COMMENT_OPEN);
   if (!valid[LONG_COMMENT_OPEN]) return false;
+  lexer->mark_end(lexer);
   if (state->remaining_long_comments) {
     --state->remaining_long_comments;
   } else {
-    lexer->mark_end(lexer);
     state->remaining_long_comments = look_past_comments(lexer, width);
   }
   state->delimiter_width = width;
@@ -322,7 +325,23 @@ bool tree_sitter_lua_external_scanner_scan(
     if (lexer->lookahead == '\\') return escape(lexer, valid);
     return short_text(lexer, valid[SINGLE_TEXT] ? SINGLE_TEXT : DOUBLE_TEXT);
   }
-  if (valid[HASH_LINE] && lexer->lookahead == '#') return hash_line(lexer);
+  if (valid[SHORT_CONTENT])
+    return !at_line_end(lexer) &&
+      skip_line(lexer) &&
+      emit(lexer, SHORT_CONTENT);
+  if (valid[HASH_CONTENT]) return hash_content(lexer);
+  if (
+    (valid[HASH_LINE_OPEN] || valid[EMPTY_HASH_LINE]) && take_char(lexer, '#')
+  ) {
+    lexer->mark_end(lexer);
+    if (
+      at_eof(lexer) ||
+      lexer->lookahead == '\n' ||
+      (take_char(lexer, '\r') && lexer->lookahead == '\n')
+    )
+      return valid[EMPTY_HASH_LINE] && emit(lexer, EMPTY_HASH_LINE);
+    return valid[HASH_LINE_OPEN] && emit(lexer, HASH_LINE_OPEN);
+  }
   if (valid[FILE_START]) return emit(lexer, FILE_START);
   if (
     state->delimiter_width && (valid[LONG_CONTENT] || valid[LONG_BRACKET_CLOSE])
@@ -350,7 +369,9 @@ bool tree_sitter_lua_external_scanner_scan(
 
   if (
     lexer->lookahead == '-' &&
-    (valid[SHORT_COMMENT] || valid[LONG_COMMENT_OPEN])
+    (valid[SHORT_COMMENT_OPEN] ||
+      valid[EMPTY_SHORT_COMMENT] ||
+      valid[LONG_COMMENT_OPEN])
   )
     return comment(lexer, state, valid);
   if (lexer->lookahead == '[' && valid[LONG_BRACKET_OPEN]) {

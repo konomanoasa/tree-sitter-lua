@@ -92,7 +92,7 @@ test("NUL and noninitial BOM remain in string and comment leaves at their origin
     ["return 'a\0b'", "string_content", "a\0b"],
     ["return [=[\uFEFF\0]=]", "string_content", "\uFEFF\0"],
     ["--[=[a\0b]=]\nreturn 1", "comment_content", "a\0b"],
-    ["--a\0b\nreturn 1", "short_comment", "--a\0b"],
+    ["--a\0b\nreturn 1", "comment_content", "a\0b"],
   ]) {
     const root = createParser().parse(source).rootNode;
     assert.equal(root.hasError, false, source);

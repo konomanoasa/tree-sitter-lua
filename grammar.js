@@ -101,7 +101,9 @@ export default grammar({
     $._exponent_lower_p,
     $._exponent_upper_p,
     $._number_end,
-    $.short_comment,
+    $._empty_short_comment,
+    $._short_comment_open,
+    $._short_content,
     $.long_comment_open,
     $.long_bracket_open,
     $._long_content,
@@ -109,16 +111,22 @@ export default grammar({
     $._single_text,
     $._double_text,
     $._simple_escape,
+    $._decimal_escape_start,
+    $._hex_escape_start,
     $._unicode_escape_start,
     $.code_point,
     $._concat,
     $._greater,
     $._file_start,
-    $.hash_line,
+    $._empty_hash_line,
+    $._hash_line_open,
+    $._hash_content,
     $._error_sentinel,
   ],
   rules: {
     chunk: ($) => seq(choice($._file_start, $.hash_line), optional($._block)),
+    hash_line: ($) =>
+      lineComment($, $._empty_hash_line, $._hash_line_open, $._hash_content),
     _block: ($) =>
       choice(
         seq(repeat1($._statement), optional($.return_statement)),
@@ -438,17 +446,37 @@ export default grammar({
     _escape: ($) =>
       choice(alias($._simple_escape, $.escape_sequence), $.escape_sequence),
     escape_sequence: ($) =>
-      seq(
-        alias($._unicode_escape_start, "\\u"),
-        token.immediate("{"),
-        field("value", $.code_point),
-        token.immediate("}"),
+      choice(
+        seq(
+          alias($._decimal_escape_start, "\\"),
+          field("value", alias(token.immediate(/[0-9]{1,3}/), $.escape_digits)),
+        ),
+        seq(
+          alias($._hex_escape_start, "\\x"),
+          field(
+            "value",
+            alias(token.immediate(/[0-9a-fA-F]{2}/), $.escape_digits),
+          ),
+        ),
+        seq(
+          alias($._unicode_escape_start, "\\u"),
+          token.immediate("{"),
+          field("value", $.code_point),
+          token.immediate("}"),
+        ),
       ),
     long_string: ($) =>
       seq(
         $.long_bracket_open,
         optional(alias($._long_content, $.string_content)),
         $.long_bracket_close,
+      ),
+    short_comment: ($) =>
+      lineComment(
+        $,
+        $._empty_short_comment,
+        $._short_comment_open,
+        $._short_content,
       ),
     long_comment: ($) =>
       seq(
@@ -458,3 +486,10 @@ export default grammar({
       ),
   },
 });
+
+function lineComment($, empty, marker, content) {
+  return choice(
+    alias(empty, $.comment_marker),
+    seq(alias(marker, $.comment_marker), alias(content, $.comment_content)),
+  );
+}

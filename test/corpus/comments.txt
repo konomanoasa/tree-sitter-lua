@@ -22,11 +22,27 @@ return '--'
 ---
 
 (chunk
-  (short_comment)
+  (short_comment
+    (comment_marker)
+    (comment_content))
   (return_statement
     values: (expression_list
       (short_string
         (string_content)))))
+
+==================
+Empty file header and empty short comment have only a marker
+:cst
+==================
+#
+--
+---
+
+0:0 - 1:2   chunk
+0:0 - 0:1     hash_line
+0:0 - 0:1       comment_marker `#`
+1:0 - 1:2     short_comment
+1:0 - 1:2       comment_marker `--`
 
 ==================
 A long comment opening cannot fall back to a short comment

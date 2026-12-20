@@ -7,7 +7,9 @@ return #t
 ---
 
 0:0  - 1:9    chunk
-0:0  - 0:18     hash_line `#!/usr/bin/env lua`
+0:0  - 0:18     hash_line
+0:0  - 0:1        comment_marker `#`
+0:1  - 0:18       comment_content `!/usr/bin/env lua`
 1:0  - 1:9      return_statement
 1:0  - 1:6        "return"
 1:7  - 1:9        values: expression_list
@@ -30,7 +32,9 @@ A first hash line without an exclamation mark is a complete file
 ---
 
 (chunk
-  (hash_line))
+  (hash_line
+    (comment_marker)
+    (comment_content)))
 
 ==================
 Indentation before the hash prevents a file header

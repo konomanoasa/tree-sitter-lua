@@ -10,6 +10,22 @@ function point(source, index) {
 
 for (const { name, initial, edits } of [
   {
+    name: "losing and restoring a hex digit leaves the following text intact",
+    initial: 'return "\\x41Z"',
+    edits: [
+      { startIndex: 11, remove: "1", insert: "", hasError: true },
+      { startIndex: 11, remove: "", insert: "1", hasError: false },
+    ],
+  },
+  {
+    name: "removing and restoring short comment content preserves the next line",
+    initial: "-- abc\nreturn 1",
+    edits: [
+      { startIndex: 2, remove: " abc", insert: "", hasError: false },
+      { startIndex: 2, remove: "", insert: " abc", hasError: false },
+    ],
+  },
+  {
     name: "editing the find option, method name and closing quote preserves ordinary string parsing after repair",
     initial: 's:find("%d+",1)',
     edits: [

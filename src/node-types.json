@@ -645,6 +645,10 @@
           {
             "type": "code_point",
             "named": true
+          },
+          {
+            "type": "escape_digits",
+            "named": true
           }
         ]
       }
@@ -1067,6 +1071,25 @@
           }
         ]
       }
+    }
+  },
+  {
+    "type": "hash_line",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "comment_content",
+          "named": true
+        },
+        {
+          "type": "comment_marker",
+          "named": true
+        }
+      ]
     }
   },
   {
@@ -1838,6 +1861,26 @@
     }
   },
   {
+    "type": "short_comment",
+    "named": true,
+    "extra": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "comment_content",
+          "named": true
+        },
+        {
+          "type": "comment_marker",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "short_string",
     "named": true,
     "fields": {},
@@ -2374,7 +2417,15 @@
     "named": false
   },
   {
+    "type": "\\",
+    "named": false
+  },
+  {
     "type": "\\u",
+    "named": false
+  },
+  {
+    "type": "\\x",
     "named": false
   },
   {
@@ -2402,6 +2453,10 @@
     "named": true
   },
   {
+    "type": "comment_marker",
+    "named": true
+  },
+  {
     "type": "decimal_digits",
     "named": true
   },
@@ -2426,6 +2481,10 @@
     "named": false
   },
   {
+    "type": "escape_digits",
+    "named": true
+  },
+  {
     "type": "false",
     "named": true
   },
@@ -2444,10 +2503,6 @@
   {
     "type": "goto",
     "named": false
-  },
-  {
-    "type": "hash_line",
-    "named": true
   },
   {
     "type": "hex_digits",
@@ -2504,11 +2559,6 @@
   {
     "type": "return",
     "named": false
-  },
-  {
-    "type": "short_comment",
-    "named": true,
-    "extra": true
   },
   {
     "type": "string_content",

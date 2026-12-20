@@ -42,6 +42,8 @@ expect_token(void *state, const char *input, enum Token token, size_t length) {
   };
   bool valid[TOKEN_COUNT] = {false};
   valid[token] = true;
+  if (token == DECIMAL_ESCAPE_START || token == HEX_ESCAPE_START)
+    valid[SINGLE_TEXT] = true;
   assert(tree_sitter_lua_external_scanner_scan(state, &in.lexer, valid));
   assert(in.lexer.result_symbol == token);
   assert((in.end == SIZE_MAX ? in.pos : in.end) == length);
@@ -63,6 +65,12 @@ static void restored_long_bracket_level_matches_only_the_original_closer(void) {
 }
 
 int main(void) {
+  Scanner state = {0};
+  expect_token(&state, "\\0654", DECIMAL_ESCAPE_START, 1);
+  expect_token(&state, "\\x41A", HEX_ESCAPE_START, 2);
+  expect_token(&state, "--[==x", SHORT_COMMENT_OPEN, 2);
+  expect_token(&state, "#\r\n", EMPTY_HASH_LINE, 1);
+  expect_token(&state, "#\rx", HASH_LINE_OPEN, 1);
   restored_long_bracket_level_matches_only_the_original_closer();
   return 0;
 }

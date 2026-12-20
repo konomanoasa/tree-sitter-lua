@@ -19,8 +19,7 @@
   (#not-eq? @constant.builtin ""))
 
 ([
-  (hash_line)
-  (short_comment)
+  (comment_marker)
   (long_comment_open)
   (comment_content)
 ] @comment
@@ -47,6 +46,7 @@
 ([
   (escape_sequence
     !value)
+  (escape_digits)
   (code_point)
 ] @string.escape
   (#not-eq? @string.escape ""))
@@ -57,6 +57,7 @@
   "global"
   "goto"
   "local"
+  (break_statement)
 ] @keyword
   (#not-eq? @keyword ""))
 
@@ -74,7 +75,6 @@
   "repeat"
   "until"
   "while"
-  (break_statement)
 ] @keyword.repeat
   (#not-eq? @keyword.repeat ""))
 
@@ -152,6 +152,8 @@
 
 (escape_sequence
   [
+    "\\"
+    "\\x"
     "\\u"
     "{"
     "}"

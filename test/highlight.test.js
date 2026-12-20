@@ -11,7 +11,16 @@ const query = new Parser.Query(lua, lua.HIGHLIGHTS_QUERY);
 
 test("final captures distinguish method roles, computed keys, strings, and comments", () => {
   const parts = [
-    ["#!/usr/bin/env lua", "comment"],
+    ["#", "comment"],
+    ["!/usr/bin/env lua", "comment"],
+    ["\n"],
+    ["repeat", "keyword.repeat"],
+    [" "],
+    ["break", "keyword"],
+    [" "],
+    ["until", "keyword.repeat"],
+    [" "],
+    ["x", "variable"],
     ["\n"],
     ["function", "keyword.function"],
     [" "],
@@ -32,6 +41,10 @@ test("final captures distinguish method roles, computed keys, strings, and comme
     ["=", "operator"],
     ['"', "punctuation.delimiter"],
     ["--", "string"],
+    ["\\", "string.escape"],
+    ["065", "string.escape"],
+    ["\\x", "string.escape"],
+    ["41", "string.escape"],
     ["\\n", "string.escape"],
     ["\\u", "string.escape"],
     ["{", "string.escape"],
@@ -71,7 +84,8 @@ test("final captures distinguish method roles, computed keys, strings, and comme
     ["'", "punctuation.delimiter"],
     [")", "punctuation.bracket"],
     [" "],
-    ["-- tail", "comment"],
+    ["--", "comment"],
+    [" tail", "comment"],
     ["\n"],
     ["--[=[", "comment"],
     ["body", "comment"],
@@ -112,7 +126,7 @@ test("incomplete syntax highlights only leaves present in the source", () => {
     ["function () end", "function", "keyword.function"],
     ["::target", "target", "label"],
     ["t:()", "(", "punctuation.bracket"],
-    ["goto break", "break", "keyword.repeat"],
+    ["goto break", "break", "keyword"],
   ]) {
     const root = parser.parse(source).rootNode;
     assert.ok(root.hasError, source);
@@ -151,8 +165,10 @@ test("the CLI accepts every highlight capture in the Lua query", () => {
     "--check",
     "--captures-path",
     captures,
-    "--grammar-path",
-    root,
+    "--scope",
+    "source.lua",
+    "--config-path",
+    runner.configPath,
     "--quiet",
     source,
   ]);
