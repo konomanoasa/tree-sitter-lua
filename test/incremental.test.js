@@ -143,6 +143,14 @@ for (const { name, initial, edits } of [
     edits: [{ startIndex: 25, remove: "", insert: ">", hasError: false }],
   },
   {
+    name: "extending a comparison to a shift after a short comment changes precedence",
+    initial: "return a < true--c\n>z",
+    edits: [
+      { startIndex: 19, remove: "", insert: ">", hasError: false },
+      { startIndex: 19, remove: ">", insert: "", hasError: false },
+    ],
+  },
+  {
     name: "an index after a long comment becomes a long string argument and back",
     initial: "return t--[[c]][k]",
     edits: [
@@ -162,6 +170,11 @@ for (const { name, initial, edits } of [
     name: "a parameter inserted after a long comment extends the existing name list",
     initial: "function f(a--[[]]) end",
     edits: [{ startIndex: 18, remove: "", insert: ",b", hasError: false }],
+  },
+  {
+    name: "a parameter inserted after an empty short comment extends the existing name list",
+    initial: "function f(a--\n) end",
+    edits: [{ startIndex: 15, remove: "", insert: ",b", hasError: false }],
   },
   {
     name: "replacing a method colon with a dot changes the call target",
@@ -228,12 +241,13 @@ for (const { name, initial, edits } of [
   });
 }
 
-test("edits beyond the token prefix leave the preceding long comment body unread", () => {
+test("edits beyond the token prefix leave the preceding comment body unread", () => {
   for (const [source, removed, inserted] of [
     ["--[[notes]]\nfunctionality = 1", "ity", "ism"],
     ["--[[notes]]\nformat = 1", "at", "ula"],
     ['f--[[notes]]"arg"', "a", "b"],
     ["f--[[notes]][==[arg]==]", "a", "b"],
+    ["--notes\nfunctionality = 1", "ity", "ism"],
   ]) {
     const parser = createParser();
     const next = source.replace(removed, inserted);
@@ -254,7 +268,7 @@ test("edits beyond the token prefix leave the preceding long comment body unread
       return next.slice(index);
     }, tree);
     assert.ok(
-      earliestRead >= source.indexOf("]]"),
+      earliestRead >= source.indexOf("notes") + "notes".length,
       `${source}: read at ${earliestRead}`,
     );
     assert.equal(edited.rootNode.hasError, false, next);

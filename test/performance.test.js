@@ -21,6 +21,7 @@ const lines = new Map([
     "closed",
     { unit: "do if x then local end end\n", remove: "x", insert: "y" },
   ],
+  ["unnamed", { unit: "local\n", remove: "local", insert: "goto" }],
   [
     "blocks",
     {
@@ -280,6 +281,12 @@ const cases = [
     kind: "large",
   },
   {
+    name: "unnamed",
+    title: "declarations without a name recover in proportion to their count",
+    sizes: [1024, 4096, 16384],
+    kind: "large",
+  },
+  {
     name: "nested",
     title: "nested do and if blocks recover at EOF",
     sizes: [64, 128, 256],
@@ -323,7 +330,7 @@ if (process.argv[2] === "--measure") {
         t.diagnostic(
           `${size} units, ${row.bytes} bytes, ${times.join(", ")}, peak RSS ${row.peakKiB} KiB, ${row.original.missing} missing, ${row.original.errorBytes} ERROR bytes`,
         );
-        const damaged = ["mixed", "nested", "closed"].includes(name);
+        const damaged = ["mixed", "nested", "closed", "unnamed"].includes(name);
         assert.equal(row.original.hasError, damaged);
         assert.equal(row.changed.hasError, damaged || name.includes("-"));
         if (!row.original.hasError) {

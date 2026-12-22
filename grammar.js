@@ -23,22 +23,37 @@ function separated(rule, separator) {
   return seq(rule, repeat(seq(separator, rule)));
 }
 
-function mantissa(integer, digits) {
+function continuation(rule) {
+  return token.immediate(prec(-1, rule));
+}
+
+function mantissa(integer, point, digits) {
   return choice(
-    seq(integer, optional(seq(".", optional(digits)))),
-    seq(".", digits),
+    seq(integer, optional(seq(continuation("."), optional(digits)))),
+    seq(point, digits),
   );
 }
 
 function exponent(marker, digits) {
-  return seq(marker, optional(choice("+", "-")), digits);
+  return seq(
+    marker,
+    optional(choice(continuation("+"), continuation("-"))),
+    digits,
+  );
 }
 
 function quoted($, quote, text) {
   return seq(
     quote,
     repeat(choice(alias(text, $.string_content), $._escape)),
-    quote,
+    continuation(quote),
+  );
+}
+
+function lineComment($, empty, marker, content) {
+  return choice(
+    alias(empty, $.comment_marker),
+    seq(alias(marker, $.comment_marker), alias(content, $.comment_content)),
   );
 }
 
@@ -55,6 +70,14 @@ function attribute($, name) {
     field("name", alias(name, $.identifier)),
     alias($._greater, ">"),
   );
+}
+
+function attributeField($, rule) {
+  return field("attribute", alias(rule, $.attribute));
+}
+
+function attributedName($, rule) {
+  return seq(field("name", $._name), attributeField($, rule));
 }
 
 function body($) {
@@ -91,9 +114,8 @@ export default grammar({
   },
   conflicts: ($) => [[$.name_list]],
   word: ($) => $.identifier,
-  extras: ($) => [$._space, $.short_comment, $.long_comment],
+  extras: ($) => [/[ \t\n\v\f\r]/, $.short_comment, $.long_comment],
   externals: ($) => [
-    $._space,
     $.decimal_digits,
     $.hex_digits,
     $._exponent_lower_e,
@@ -215,57 +237,50 @@ export default grammar({
         "global",
         choice(
           seq(
-            field("names", alias($._global_names, $.attribute_name_list)),
+            field(
+              "names",
+              alias($.global_attribute_name_list, $.attribute_name_list),
+            ),
             optional($._initializer),
           ),
           seq(
-            optional(
-              field("attribute", alias($._const_attribute, $.attribute)),
-            ),
+            optional(attributeField($, $.const_attribute)),
             field("all", "*"),
           ),
         ),
       ),
     _initializer: ($) => seq("=", field("values", $.expression_list)),
     attribute_name_list: ($) => {
-      const plain = alias($._plain_name, $.attributed_name);
-      const constant = alias($._const_name, $.attributed_name);
-      const closing = alias($._close_name, $.attributed_name);
+      const plain = alias($.plain_attributed_name, $.attributed_name);
+      const constant = alias($.const_attributed_name, $.attributed_name);
+      const closing = alias($.close_attributed_name, $.attributed_name);
       return choice(
         seq(
-          optional(field("attribute", alias($._const_attribute, $.attribute))),
+          optional(attributeField($, $.const_attribute)),
           namesWithAtMostOneClose(choice(plain, constant), closing),
         ),
         seq(
-          field("attribute", alias($._close_attribute, $.attribute)),
+          attributeField($, $.close_attribute),
           namesWithAtMostOneClose(constant, choice(plain, closing)),
         ),
       );
     },
-    _global_names: ($) =>
+    global_attribute_name_list: ($) =>
       seq(
-        optional(field("attribute", alias($._const_attribute, $.attribute))),
+        optional(attributeField($, $.const_attribute)),
         separated(
           choice(
-            alias($._plain_name, $.attributed_name),
-            alias($._const_name, $.attributed_name),
+            alias($.plain_attributed_name, $.attributed_name),
+            alias($.const_attributed_name, $.attributed_name),
           ),
           ",",
         ),
       ),
-    _plain_name: ($) => field("name", $._name),
-    _const_name: ($) =>
-      seq(
-        field("name", $._name),
-        field("attribute", alias($._const_attribute, $.attribute)),
-      ),
-    _close_name: ($) =>
-      seq(
-        field("name", $._name),
-        field("attribute", alias($._close_attribute, $.attribute)),
-      ),
-    _const_attribute: ($) => attribute($, "const"),
-    _close_attribute: ($) => attribute($, "close"),
+    plain_attributed_name: ($) => field("name", $._name),
+    const_attributed_name: ($) => attributedName($, $.const_attribute),
+    close_attributed_name: ($) => attributedName($, $.close_attribute),
+    const_attribute: ($) => attribute($, "const"),
+    close_attribute: ($) => attribute($, "close"),
     function_declaration: ($) =>
       seq(
         choice(
@@ -414,12 +429,12 @@ export default grammar({
       seq(
         choice(
           seq(
-            mantissa(alias(/[0-9]+/, $.decimal_digits), $.decimal_digits),
+            mantissa(alias(/[0-9]+/, $.decimal_digits), ".", $.decimal_digits),
             optional($.exponent_part),
           ),
           seq(
             choice("0x", "0X"),
-            mantissa($.hex_digits, $.hex_digits),
+            mantissa($.hex_digits, continuation("."), $.hex_digits),
             optional(alias($._hex_exponent_part, $.exponent_part)),
           ),
         ),
@@ -449,20 +464,20 @@ export default grammar({
       choice(
         seq(
           alias($._decimal_escape_start, "\\"),
-          field("value", alias(token.immediate(/[0-9]{1,3}/), $.escape_digits)),
+          field("value", alias(continuation(/[0-9]{1,3}/), $.escape_digits)),
         ),
         seq(
           alias($._hex_escape_start, "\\x"),
           field(
             "value",
-            alias(token.immediate(/[0-9a-fA-F]{2}/), $.escape_digits),
+            alias(continuation(/[0-9a-fA-F]{2}/), $.escape_digits),
           ),
         ),
         seq(
           alias($._unicode_escape_start, "\\u"),
-          token.immediate("{"),
+          continuation("{"),
           field("value", $.code_point),
-          token.immediate("}"),
+          continuation("}"),
         ),
       ),
     long_string: ($) =>
@@ -486,10 +501,3 @@ export default grammar({
       ),
   },
 });
-
-function lineComment($, empty, marker, content) {
-  return choice(
-    alias(empty, $.comment_marker),
-    seq(alias(marker, $.comment_marker), alias(content, $.comment_content)),
-  );
-}

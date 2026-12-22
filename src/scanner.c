@@ -6,7 +6,7 @@
 
 typedef struct {
   uint32_t delimiter_width;
-  uint32_t remaining_long_comments;
+  uint32_t remaining_comments;
 } Scanner;
 
 static inline void advance(TSLexer *lexer) {
@@ -81,28 +81,39 @@ static int digit_value(int32_t c) {
 }
 
 static bool number_part(TSLexer *lexer, const bool *valid) {
-  int32_t c = lexer->lookahead;
-  if (valid[HEX_DIGITS] || valid[DECIMAL_DIGITS]) {
-    bool hex = valid[HEX_DIGITS];
+  bool hex = valid[HEX_DIGITS];
+  if (hex || valid[DECIMAL_DIGITS]) {
     bool any = false;
-    while (hex ? digit_value(c) >= 0 : decimal(c)) {
+    while (
+      hex ? digit_value(lexer->lookahead) >= 0 : decimal(lexer->lookahead)
+    ) {
       advance(lexer);
-      c = lexer->lookahead;
       any = true;
     }
     if (any) return emit(lexer, hex ? HEX_DIGITS : DECIMAL_DIGITS);
   }
+  int32_t c = lexer->lookahead;
   enum Token marker;
-  if (c == 'e' || c == 'E')
-    marker = c == 'e' ? EXPONENT_LOWER_E : EXPONENT_UPPER_E;
-  else if (c == 'p' || c == 'P')
-    marker = c == 'p' ? EXPONENT_LOWER_P : EXPONENT_UPPER_P;
-  else
-    return valid[NUMBER_END] &&
-      c != '.' &&
-      !identifier_start(c) &&
-      !decimal(c) &&
-      emit(lexer, NUMBER_END);
+  switch (c) {
+    case 'e':
+      marker = EXPONENT_LOWER_E;
+      break;
+    case 'E':
+      marker = EXPONENT_UPPER_E;
+      break;
+    case 'p':
+      marker = EXPONENT_LOWER_P;
+      break;
+    case 'P':
+      marker = EXPONENT_UPPER_P;
+      break;
+    default:
+      return valid[NUMBER_END] &&
+        c != '.' &&
+        !identifier_start(c) &&
+        !decimal(c) &&
+        emit(lexer, NUMBER_END);
+  }
   if (!valid[marker]) return false;
   advance(lexer);
   return emit(lexer, marker);
@@ -247,37 +258,37 @@ scan_to_long_close(TSLexer *lexer, uint32_t width, bool mark_content) {
 
 static uint32_t look_past_comments(TSLexer *lexer, uint32_t width) {
   uint32_t remaining = 0;
-  for (;;) {
-    if (width) scan_to_long_close(lexer, width, false);
-    else skip_line(lexer);
+  while (width ? scan_to_long_close(lexer, width, false) : skip_line(lexer)) {
     while (space(lexer->lookahead)) advance(lexer);
     if (lexer->lookahead != '-') {
       look_past_token_start(lexer);
-      return remaining;
+      break;
     }
-    if (!take_comment_prefix(lexer)) return remaining;
+    if (!take_comment_prefix(lexer)) break;
     width = take_long_open(lexer);
-    if (width) ++remaining;
+    ++remaining;
   }
+  return remaining;
 }
 
 static bool comment(TSLexer *lexer, Scanner *state, const bool *valid) {
   if (!take_comment_prefix(lexer)) return false;
   lexer->mark_end(lexer);
-  if (at_line_end(lexer))
-    return valid[EMPTY_SHORT_COMMENT] && emit(lexer, EMPTY_SHORT_COMMENT);
-  uint32_t width = take_long_open(lexer);
-  if (!width)
-    return valid[SHORT_COMMENT_OPEN] && emit(lexer, SHORT_COMMENT_OPEN);
-  if (!valid[LONG_COMMENT_OPEN]) return false;
-  lexer->mark_end(lexer);
-  if (state->remaining_long_comments) {
-    --state->remaining_long_comments;
-  } else {
-    state->remaining_long_comments = look_past_comments(lexer, width);
+  enum Token token = EMPTY_SHORT_COMMENT;
+  uint32_t width = 0;
+  if (!at_line_end(lexer)) {
+    token = SHORT_COMMENT_OPEN;
+    width = take_long_open(lexer);
+    if (width) {
+      token = LONG_COMMENT_OPEN;
+      lexer->mark_end(lexer);
+    }
   }
+  if (!valid[token]) return false;
+  if (state->remaining_comments) --state->remaining_comments;
+  else state->remaining_comments = look_past_comments(lexer, width);
   state->delimiter_width = width;
-  return emit(lexer, LONG_COMMENT_OPEN);
+  return emit(lexer, token);
 }
 
 static bool long_body(TSLexer *lexer, Scanner *state, const bool *valid) {
@@ -303,7 +314,7 @@ void tree_sitter_lua_external_scanner_destroy(void *payload) {
 unsigned
 tree_sitter_lua_external_scanner_serialize(void *payload, char *buffer) {
   const Scanner *state = payload;
-  if (!state || (!state->delimiter_width && !state->remaining_long_comments))
+  if (!state || (!state->delimiter_width && !state->remaining_comments))
     return 0;
   memcpy(buffer, state, sizeof(*state));
   return sizeof(*state);
@@ -354,16 +365,10 @@ bool tree_sitter_lua_external_scanner_scan(
     state->delimiter_width && (valid[LONG_CONTENT] || valid[LONG_BRACKET_CLOSE])
   )
     return long_body(lexer, state, valid);
-
   if (valid[DECIMAL_DIGITS] || valid[HEX_DIGITS] || valid[NUMBER_END])
     return number_part(lexer, valid);
 
-  if (valid[SPACE] && space(lexer->lookahead)) {
-    do {
-      advance(lexer);
-    } while (space(lexer->lookahead));
-    return emit(lexer, SPACE);
-  }
+  while (space(lexer->lookahead)) lexer->advance(lexer, true);
   if (valid[CONCAT] && take_char(lexer, '.'))
     return take_char(lexer, '.') &&
       lexer->lookahead != '.' &&
@@ -373,14 +378,7 @@ bool tree_sitter_lua_external_scanner_scan(
       lexer->lookahead != '>' &&
       emit(lexer, GREATER);
   }
-
-  if (
-    lexer->lookahead == '-' &&
-    (valid[SHORT_COMMENT_OPEN] ||
-      valid[EMPTY_SHORT_COMMENT] ||
-      valid[LONG_COMMENT_OPEN])
-  )
-    return comment(lexer, state, valid);
+  if (lexer->lookahead == '-') return comment(lexer, state, valid);
   if (lexer->lookahead == '[' && valid[LONG_BRACKET_OPEN]) {
     uint32_t width = take_long_open(lexer);
     if (!width) return false;

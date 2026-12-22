@@ -67,6 +67,73 @@ test("published metadata describes expression fields and ordinary string literal
   );
 });
 
+test("declaration field lookups return only direct children", () => {
+  const parser = createParser();
+  for (const { source, type, field, expected } of [
+    {
+      source: "global <const> x",
+      type: "global_declaration",
+      field: "attribute",
+      expected: null,
+    },
+    {
+      source: "global <const> *",
+      type: "global_declaration",
+      field: "attribute",
+      expected: "<const>",
+    },
+    {
+      source: "global <const> *",
+      type: "global_declaration",
+      field: "name",
+      expected: null,
+    },
+    {
+      source: "global <const> x",
+      type: "attribute_name_list",
+      field: "attribute",
+      expected: "<const>",
+    },
+    {
+      source: "global x <const>",
+      type: "attribute_name_list",
+      field: "attribute",
+      expected: null,
+    },
+    {
+      source: "global x <const>",
+      type: "attribute_name_list",
+      field: "name",
+      expected: null,
+    },
+    {
+      source: "local <close> x",
+      type: "attribute_name_list",
+      field: "name",
+      expected: null,
+    },
+    {
+      source: "local x <close>",
+      type: "attribute_name_list",
+      field: "attribute",
+      expected: null,
+    },
+    {
+      source: "local x <close>",
+      type: "attributed_name",
+      field: "attribute",
+      expected: "<close>",
+    },
+  ]) {
+    const [node] = parser.parse(source).rootNode.descendantsOfType(type);
+    assert.equal(
+      node.childForFieldName(field)?.text ?? null,
+      expected,
+      `${source}: ${type}.${field}`,
+    );
+  }
+});
+
 test("a file header preserves NUL and lone CR, and ends before CRLF or at EOF", () => {
   const parser = createParser();
   const header = "#雪\0a\rb";
@@ -99,10 +166,11 @@ test("fresh parses reproduce missing and erroneous structure with the same range
   }
 });
 
-test("spaces and comments cannot separate parts of a numeral or Unicode escape", () => {
+test("spaces and comments cannot separate parts of a numeral, Unicode escape or short string", () => {
   const parser = createParser();
   for (const source of [
     "return 0x 1",
+    "return 0x .5",
     "return .--[[gap]]5",
     "return 1 .2",
     "return 1 e+2",
@@ -111,6 +179,9 @@ test("spaces and comments cannot separate parts of a numeral or Unicode escape",
     "return '\\u {41}'",
     "return '\\u{--[[gap]]41}'",
     "return '\\u{41 }'",
+    "return 'a\n'",
+    "return 'a\n--[[gap]]'",
+    "return '\\x41\n'",
   ]) {
     assert.ok(parser.parse(source).rootNode.hasError, source);
   }
