@@ -40,15 +40,25 @@ static inline bool space(int32_t c) {
   return c == ' ' || (c >= '\t' && c <= '\r');
 }
 
+static bool take_scalar(TSLexer *lexer) {
+  int32_t first = lexer->lookahead;
+  if (first < 0) return false;
+  advance(lexer);
+  if (first < 0xd800 || first > 0xdfff) return true;
+  int32_t low = lexer->lookahead;
+  if (first > 0xdbff || low < 0xdc00 || low > 0xdfff) return false;
+  advance(lexer);
+  return true;
+}
+
 static bool hash_content(TSLexer *lexer) {
   while (lexer->lookahead != '\n' && !at_eof(lexer)) {
-    if (lexer->lookahead < 0) return false;
     if (lexer->lookahead == '\r') {
       lexer->mark_end(lexer);
       advance(lexer);
       if (lexer->lookahead == '\n') return emit(lexer, HASH_CONTENT);
-    } else {
-      advance(lexer);
+    } else if (!take_scalar(lexer)) {
+      return false;
     }
   }
   lexer->mark_end(lexer);
@@ -164,12 +174,9 @@ static bool short_text(TSLexer *lexer, enum Token token) {
   const int32_t quote = token == SINGLE_TEXT ? '\'' : '"';
   bool any = false;
   while (
-    !at_line_end(lexer) &&
-    lexer->lookahead >= 0 &&
-    lexer->lookahead != quote &&
-    lexer->lookahead != '\\'
+    !at_line_end(lexer) && lexer->lookahead != quote && lexer->lookahead != '\\'
   ) {
-    advance(lexer);
+    if (!take_scalar(lexer)) return false;
     any = true;
   }
   return any && emit(lexer, token);
@@ -199,8 +206,7 @@ static bool take_comment_prefix(TSLexer *lexer) {
 
 static bool skip_line(TSLexer *lexer) {
   while (!at_line_end(lexer)) {
-    if (lexer->lookahead < 0) return false;
-    advance(lexer);
+    if (!take_scalar(lexer)) return false;
   }
   return true;
 }
@@ -228,13 +234,14 @@ static void look_past_token_start(TSLexer *lexer) {
   }
 }
 
-static void
+static bool
 scan_to_long_close(TSLexer *lexer, uint32_t width, bool mark_content) {
   for (;;) {
-    while (lexer->lookahead != ']' && lexer->lookahead >= 0 && !at_eof(lexer))
-      advance(lexer);
+    while (lexer->lookahead != ']' && !at_eof(lexer)) {
+      if (!take_scalar(lexer)) return false;
+    }
     if (mark_content) lexer->mark_end(lexer);
-    if (lexer->lookahead != ']' || take_long_close(lexer, width)) return;
+    if (lexer->lookahead != ']' || take_long_close(lexer, width)) return true;
   }
 }
 
@@ -281,8 +288,8 @@ static bool long_body(TSLexer *lexer, Scanner *state, const bool *valid) {
     return emit(lexer, LONG_BRACKET_CLOSE);
   }
   if (!valid[LONG_CONTENT]) return false;
-  scan_to_long_close(lexer, state->delimiter_width, true);
-  return emit(lexer, LONG_CONTENT);
+  return scan_to_long_close(lexer, state->delimiter_width, true) &&
+    emit(lexer, LONG_CONTENT);
 }
 
 void *tree_sitter_lua_external_scanner_create(void) {

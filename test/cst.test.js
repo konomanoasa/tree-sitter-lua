@@ -7,6 +7,35 @@ import { buildParser, createTreeSitter } from "../scripts/tree-sitter.js";
 import { snapshot } from "./support/cst.js";
 import { createParser } from "./support/parser.js";
 
+test("isolated UTF-16 surrogates trigger recovery and split pairs stay intact", () => {
+  const parser = createParser();
+  for (const [before, after] of [
+    ["#x", "\nreturn 1"],
+    ["--a", "b\n"],
+    ["--[[a", "b]]"],
+    ["return [[a", "b]]"],
+    ["return 'a", "b'"],
+  ]) {
+    for (const unit of ["\uD800", "\uDC00"]) {
+      assert.equal(
+        parser.parse(`${before}${unit}${after}`).rootNode.hasError,
+        true,
+      );
+    }
+    const source = `${before}😀${after}`;
+    const split = parser.parse(source, null, { bufferSize: before.length + 2 });
+    assert.equal(split.rootNode.hasError, false, source);
+    assert.equal(
+      split.rootNode.toString(),
+      parser.parse(source).rootNode.toString(),
+    );
+    assert.equal(
+      parser.parse(`${before}\uFFFD${after}`).rootNode.hasError,
+      false,
+    );
+  }
+});
+
 test("published metadata describes expression fields and ordinary string literals", () => {
   const fields = new Map();
   for (const node of lua.nodeTypeInfo) {
