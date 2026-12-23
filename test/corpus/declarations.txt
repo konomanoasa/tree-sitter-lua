@@ -73,11 +73,20 @@ local x<const>=1
 ---
 
 ==================
-A leading close attribute applies to otherwise unannotated names
-:error
+A leading close attribute belongs to the whole local name list
 ==================
 local <close> a, b
 ---
+
+(chunk
+  (local_declaration
+    names: (attribute_name_list
+      attribute: (attribute
+        name: (identifier))
+      (attributed_name
+        name: (identifier))
+      (attributed_name
+        name: (identifier)))))
 
 ==================
 Global lists and collective declarations retain distinct forms
@@ -138,11 +147,24 @@ local while = 1
 ---
 
 ==================
-A local declaration cannot contain two names marked for closing
-:error
+Each postfix close attribute stays with its own name
 ==================
 local a<close>, b, c<close>
 ---
+
+(chunk
+  (local_declaration
+    names: (attribute_name_list
+      (attributed_name
+        name: (identifier)
+        attribute: (attribute
+          name: (identifier)))
+      (attributed_name
+        name: (identifier))
+      (attributed_name
+        name: (identifier)
+        attribute: (attribute
+          name: (identifier))))))
 
 ==================
 The function keyword cannot name a variable in a declaration
@@ -153,7 +175,7 @@ global function<const>, value = 2, 3
 ---
 
 ==================
-Postfix const overrides a leading close on individual names
+Leading close and postfix const attributes retain their positions
 ==================
 local <close> a<const>, b, c<const>
 ---

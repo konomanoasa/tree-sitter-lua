@@ -57,13 +57,6 @@ function lineComment($, empty, marker, content) {
   );
 }
 
-function namesWithAtMostOneClose(ordinary, closing) {
-  return seq(
-    repeat(seq(ordinary, ",")),
-    choice(ordinary, seq(closing, repeat(seq(",", ordinary)))),
-  );
-}
-
 function attribute($, name) {
   return seq(
     "<",
@@ -76,8 +69,11 @@ function attributeField($, rule) {
   return field("attribute", alias(rule, $.attribute));
 }
 
-function attributedName($, rule) {
-  return seq(field("name", $._name), attributeField($, rule));
+function localAttribute($) {
+  return choice(
+    attributeField($, $.const_attribute),
+    attributeField($, $.close_attribute),
+  );
 }
 
 function body($) {
@@ -116,6 +112,9 @@ export default grammar({
   word: ($) => $.identifier,
   extras: ($) => [/[ \t\n\v\f\r]/, $.short_comment, $.long_comment],
   externals: ($) => [
+    $._leading_point,
+    $._hex_prefix_lower,
+    $._hex_prefix_upper,
     $.decimal_digits,
     $.hex_digits,
     $._exponent_lower_e,
@@ -139,6 +138,7 @@ export default grammar({
     $.code_point,
     $._concat,
     $._greater,
+    $._anonymous_function,
     $._file_start,
     $._empty_hash_line,
     $._hash_line_open,
@@ -185,24 +185,25 @@ export default grammar({
     break_statement: () => "break",
     goto_statement: ($) => seq("goto", field("name", $._name)),
     do_statement: ($) => seq("do", body($), "end"),
-    while_statement: ($) =>
-      seq("while", field("condition", $._expression), "do", body($), "end"),
+    while_statement: ($) => seq($._while_header, body($), "end"),
+    _while_header: ($) => seq("while", field("condition", $._expression), "do"),
     repeat_statement: ($) =>
       seq("repeat", body($), "until", field("condition", $._expression)),
     if_statement: ($) =>
       seq(
-        "if",
-        field("condition", $._expression),
-        "then",
+        $._if_header,
         body($),
         repeat($.elseif_clause),
         optional($.else_clause),
         "end",
       ),
-    elseif_clause: ($) =>
-      seq("elseif", field("condition", $._expression), "then", body($)),
+    _if_header: ($) => seq("if", field("condition", $._expression), "then"),
+    elseif_clause: ($) => seq($._elseif_header, body($)),
+    _elseif_header: ($) =>
+      seq("elseif", field("condition", $._expression), "then"),
     else_clause: ($) => seq("else", body($)),
-    numeric_for_statement: ($) =>
+    numeric_for_statement: ($) => seq($._numeric_for_header, body($), "end"),
+    _numeric_for_header: ($) =>
       seq(
         "for",
         field("name", $._name),
@@ -212,18 +213,15 @@ export default grammar({
         field("limit", $._expression),
         optional(seq(",", field("step", $._expression))),
         "do",
-        body($),
-        "end",
       ),
-    generic_for_statement: ($) =>
+    generic_for_statement: ($) => seq($._generic_for_header, body($), "end"),
+    _generic_for_header: ($) =>
       seq(
         "for",
         field("names", $.name_list),
         "in",
         field("values", $.expression_list),
         "do",
-        body($),
-        "end",
       ),
     name_list: ($) => separated($._name, ","),
     local_declaration: ($) =>
@@ -250,35 +248,20 @@ export default grammar({
         ),
       ),
     _initializer: ($) => seq("=", field("values", $.expression_list)),
-    attribute_name_list: ($) => {
-      const plain = alias($.plain_attributed_name, $.attributed_name);
-      const constant = alias($.const_attributed_name, $.attributed_name);
-      const closing = alias($.close_attributed_name, $.attributed_name);
-      return choice(
-        seq(
-          optional(attributeField($, $.const_attribute)),
-          namesWithAtMostOneClose(choice(plain, constant), closing),
-        ),
-        seq(
-          attributeField($, $.close_attribute),
-          namesWithAtMostOneClose(constant, choice(plain, closing)),
-        ),
-      );
-    },
+    attribute_name_list: ($) =>
+      seq(optional(localAttribute($)), separated($.attributed_name, ",")),
     global_attribute_name_list: ($) =>
       seq(
         optional(attributeField($, $.const_attribute)),
-        separated(
-          choice(
-            alias($.plain_attributed_name, $.attributed_name),
-            alias($.const_attributed_name, $.attributed_name),
-          ),
-          ",",
-        ),
+        separated(alias($.global_attributed_name, $.attributed_name), ","),
       ),
-    plain_attributed_name: ($) => field("name", $._name),
-    const_attributed_name: ($) => attributedName($, $.const_attribute),
-    close_attributed_name: ($) => attributedName($, $.close_attribute),
+    attributed_name: ($) =>
+      seq(field("name", $._name), optional(localAttribute($))),
+    global_attributed_name: ($) =>
+      seq(
+        field("name", $._name),
+        optional(attributeField($, $.const_attribute)),
+      ),
     const_attribute: ($) => attribute($, "const"),
     close_attribute: ($) => attribute($, "close"),
     function_declaration: ($) =>
@@ -301,7 +284,11 @@ export default grammar({
           seq(field("table", $._name), ":", field("method", $._name)),
         ),
       ),
-    function_expression: ($) => seq("function", field("body", $.function_body)),
+    function_expression: ($) =>
+      seq(
+        alias($._anonymous_function, "function"),
+        field("body", $.function_body),
+      ),
     function_body: ($) =>
       seq(field("parameters", $.parameters), body($), "end"),
     parameters: ($) =>
@@ -378,13 +365,9 @@ export default grammar({
     index_expression: ($) =>
       prec.left(
         prefixLevel,
-        seq(
-          field("table", $._prefix_expression),
-          "[",
-          field("index", $._expression),
-          "]",
-        ),
+        seq($._index_open, field("index", $._expression), "]"),
       ),
+    _index_open: ($) => seq(field("table", $._prefix_expression), "["),
     function_call: ($) =>
       prec.left(
         prefixLevel,
@@ -429,11 +412,18 @@ export default grammar({
       seq(
         choice(
           seq(
-            mantissa(alias(/[0-9]+/, $.decimal_digits), ".", $.decimal_digits),
+            mantissa(
+              alias(/[0-9]+/, $.decimal_digits),
+              alias($._leading_point, "."),
+              $.decimal_digits,
+            ),
             optional($.exponent_part),
           ),
           seq(
-            choice("0x", "0X"),
+            choice(
+              alias($._hex_prefix_lower, "0x"),
+              alias($._hex_prefix_upper, "0X"),
+            ),
             mantissa($.hex_digits, continuation("."), $.hex_digits),
             optional(alias($._hex_exponent_part, $.exponent_part)),
           ),

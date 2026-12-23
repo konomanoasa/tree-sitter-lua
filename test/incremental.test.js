@@ -10,6 +10,16 @@ function point(source, index) {
 
 for (const { name, initial, edits } of [
   {
+    name: "editing local close attributes keeps the declaration intact",
+    initial: "local <close> a, b<const> = x, y",
+    edits: [
+      { startIndex: 18, remove: "<const>", insert: "", hasError: false },
+      { startIndex: 18, remove: "", insert: "<close>", hasError: false },
+      { startIndex: 24, remove: ">", insert: "", hasError: true },
+      { startIndex: 24, remove: "", insert: ">", hasError: false },
+    ],
+  },
+  {
     name: "losing and restoring a hex digit leaves the following text intact",
     initial: 'return "\\x41Z"',
     edits: [

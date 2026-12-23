@@ -29,8 +29,7 @@ static bool mock_eof(const TSLexer *lexer) {
 
 #include "../src/scanner.c"
 
-static void
-expect_token(void *state, const char *input, enum Token token, size_t length) {
+static Input mock_input(const char *input) {
   Input in = {
     .lexer =
       {.advance = mock_advance,
@@ -40,6 +39,12 @@ expect_token(void *state, const char *input, enum Token token, size_t length) {
     .input = input,
     .end = SIZE_MAX
   };
+  return in;
+}
+
+static void
+expect_token(void *state, const char *input, enum Token token, size_t length) {
+  Input in = mock_input(input);
   bool valid[TOKEN_COUNT] = {false};
   valid[token] = true;
   if (token == DECIMAL_ESCAPE_START || token == HEX_ESCAPE_START)
@@ -47,6 +52,49 @@ expect_token(void *state, const char *input, enum Token token, size_t length) {
   assert(tree_sitter_lua_external_scanner_scan(state, &in.lexer, valid));
   assert(in.lexer.result_symbol == token);
   assert((in.end == SIZE_MAX ? in.pos : in.end) == length);
+}
+
+static void exponent_markers_require_a_digit_beyond_the_sign(void) {
+  Scanner state = {0};
+  bool valid[TOKEN_COUNT] = {[NUMBER_END] = true, [EXPONENT_LOWER_P] = true};
+  Input in = mock_input("p-2");
+  assert(tree_sitter_lua_external_scanner_scan(&state, &in.lexer, valid));
+  assert(in.lexer.result_symbol == EXPONENT_LOWER_P);
+  assert(in.end == 1 && in.pos == 2);
+  in = mock_input("p-\nlocal");
+  assert(!tree_sitter_lua_external_scanner_scan(&state, &in.lexer, valid));
+}
+
+static void recovery_recognizes_only_unambiguous_starts(void) {
+  bool valid[TOKEN_COUNT];
+  for (size_t i = 0; i < TOKEN_COUNT; ++i) valid[i] = true;
+  const struct {
+    const char *text;
+    enum Token token;
+    size_t length;
+  } cases[] = {
+    {"function --line\n--[[note]] ()", ANONYMOUS_FUNCTION, 8},
+    {"function --[[note]] f()", TOKEN_COUNT, 0},
+    {"functionality()", TOKEN_COUNT, 0},
+    {"0X.f", HEX_PREFIX_UPPER, 2},
+    {"0x.\nlocal", TOKEN_COUNT, 0},
+    {".5", TOKEN_COUNT, 0},
+    {"e+2", TOKEN_COUNT, 0},
+    {"[=[if ok then]=]", LONG_BRACKET_OPEN, 3},
+    {"--comment", TOKEN_COUNT, 0},
+    {"text", TOKEN_COUNT, 0},
+  };
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    Scanner state = {0};
+    Input in = mock_input(cases[i].text);
+    bool found =
+      tree_sitter_lua_external_scanner_scan(&state, &in.lexer, valid);
+    assert(found == (cases[i].token != TOKEN_COUNT));
+    if (found) {
+      assert(in.lexer.result_symbol == cases[i].token);
+      assert((in.end == SIZE_MAX ? in.pos : in.end) == cases[i].length);
+    }
+  }
 }
 
 static void restored_long_bracket_level_matches_only_the_original_closer(void) {
@@ -71,6 +119,8 @@ int main(void) {
   expect_token(&state, "--[==x", SHORT_COMMENT_OPEN, 2);
   expect_token(&state, "#\r\n", EMPTY_HASH_LINE, 1);
   expect_token(&state, "#\rx", HASH_LINE_OPEN, 1);
+  exponent_markers_require_a_digit_beyond_the_sign();
+  recovery_recognizes_only_unambiguous_starts();
   restored_long_bracket_level_matches_only_the_original_closer();
   return 0;
 }
