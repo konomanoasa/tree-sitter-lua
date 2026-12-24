@@ -135,6 +135,33 @@
 ] @punctuation.delimiter
   (#not-eq? @punctuation.delimiter ""))
 
+(if_statement
+  "end" @keyword.conditional
+  (#not-eq? @keyword.conditional ""))
+
+([
+  (generic_for_statement
+    [
+      "do"
+      "end"
+    ] @keyword.repeat)
+  (numeric_for_statement
+    [
+      "do"
+      "end"
+    ] @keyword.repeat)
+  (while_statement
+    [
+      "do"
+      "end"
+    ] @keyword.repeat)
+]
+  (#not-eq? @keyword.repeat ""))
+
+(function_body
+  "end" @keyword.function
+  (#not-eq? @keyword.function ""))
+
 (number
   "." @number
   (#not-eq? @number ""))

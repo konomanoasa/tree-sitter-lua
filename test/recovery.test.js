@@ -18,6 +18,7 @@ const commented = [
   },
 ];
 const parseTimeoutMs = 10_000;
+const exposedLines = 10_000;
 
 const cases = [
   {
@@ -51,6 +52,28 @@ const cases = [
     remove: " end",
     kept: [before],
   },
+  ...[
+    ["if ok then work() end", "if ok then "],
+    ["for k, v in pairs(t) do work() end", ") do work() end"],
+    ["assert(type(x) == 'table')", ") == 'table')"],
+    ["f(a, b)", "b)"],
+    ["setmetatable(t, { __index = x })", " })"],
+  ].map(([source, remove]) => ({
+    name: `Removing ${remove.trim()} from ${source} preserves the surrounding declarations`,
+    source,
+    remove,
+    kept: surrounding,
+  })),
+  ...[
+    ["f(function() b() end)", " end)"],
+    ["x = { f = function() b() end }", " end }"],
+    ["function f() for k in a do if k then b() end end end", " end end end"],
+  ].map(([source, remove]) => ({
+    name: `Removing ${remove.trim()} from ${source} preserves the preceding declaration`,
+    source,
+    remove,
+    kept: [before],
+  })),
   {
     name: "Replacing then with do preserves the preceding declaration",
     source: "if ok then work() end",
@@ -89,12 +112,16 @@ const cases = [
     insert: ",,",
     kept: surrounding,
   },
-  {
-    name: "An unfinished argument list preserves the later function",
-    source: "f(a,b)",
-    remove: "b)",
-    kept: [before, later],
-  },
+  ...[
+    ["io.write(1)", "(1)"],
+    ["a, b = 1, 2", " = 1, 2"],
+    ["x = a:b()", "()"],
+  ].map(([source, remove]) => ({
+    name: `A statement stopping before ${remove.trim()} in ${source} preserves the next local`,
+    source,
+    remove,
+    kept: surrounding,
+  })),
   ...[
     { depth: 2, kept: surrounding },
     { depth: 13, kept: [before] },
@@ -146,6 +173,18 @@ const cases = [
     insert: "1",
     kept: surrounding,
   },
+  {
+    name: "Commented varargs exposed by a missing long string opener preserve the surrounding declarations",
+    source: `f([=[${"... --c\n".repeat(exposedLines)}]=])`,
+    remove: "[=[",
+    kept: surrounding,
+  },
+  ...["a = b ..", "a = b + 1,"].map((line) => ({
+    name: `Lines of ${line} exposed by a missing long comment opener preserve the first declaration and the last function`,
+    source: `--[=[\n${`${line}\n`.repeat(exposedLines)}]=]`,
+    remove: "--[=[",
+    kept: adjacent,
+  })),
   {
     name: "An unfinished short string preserves the next line",
     source: "local x = 'word'",

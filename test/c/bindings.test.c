@@ -46,6 +46,7 @@ int main(int argc, char **argv) {
   ts_query_cursor_exec(cursor, query, root);
   TSQueryMatch match;
   uint32_t index;
+  const uint32_t expected[][2] = {{0, 8}, {46, 49}};
   unsigned count = 0;
   while (ts_query_cursor_next_capture(cursor, &match, &index)) {
     TSQueryCapture capture = match.captures[index];
@@ -53,12 +54,12 @@ int main(int argc, char **argv) {
     const char *name =
       ts_query_capture_name_for_id(query, capture.index, &length);
     if (length != 16 || memcmp(name, "keyword.function", length) != 0) continue;
-    assert(count < 1);
-    assert(ts_node_start_byte(capture.node) == 0);
-    assert(ts_node_end_byte(capture.node) == 8);
+    assert(count < 2);
+    assert(ts_node_start_byte(capture.node) == expected[count][0]);
+    assert(ts_node_end_byte(capture.node) == expected[count][1]);
     ++count;
   }
-  assert(count == 1);
+  assert(count == 2);
 
   ts_query_cursor_delete(cursor);
   ts_query_delete(query);

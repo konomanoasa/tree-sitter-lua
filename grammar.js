@@ -1,26 +1,32 @@
-function binaryLevels($) {
-  return [
-    { level: 1, operator: "or" },
-    { level: 2, operator: "and" },
-    {
-      level: 3,
-      operator: choice("<", alias($._greater, ">"), "<=", ">=", "~=", "=="),
-    },
-    { level: 4, operator: "|" },
-    { level: 5, operator: "~" },
-    { level: 6, operator: "&" },
-    { level: 7, operator: choice("<<", ">>") },
-    { level: 8, right: true, operator: alias($._concat, "..") },
-    { level: 9, operator: choice("+", "-") },
-    { level: 10, operator: choice("*", "/", "//", "%") },
-    { level: 12, right: true, operator: "^" },
-  ];
-}
+const binaryLevels = [
+  { level: 1, operator: "or" },
+  { level: 2, operator: "and" },
+  { level: 3, operator: choice("<", ">", "<=", ">=", "~=", "==") },
+  { level: 4, operator: "|" },
+  { level: 5, operator: "~" },
+  { level: 6, operator: "&" },
+  { level: 7, operator: choice("<<", ">>") },
+  { level: 8, right: true, operator: "..", longer: "..." },
+  { level: 9, operator: choice("+", "-") },
+  { level: 10, operator: choice("*", "/", "//", "%") },
+  { level: 12, right: true, operator: "^" },
+];
 const unaryLevel = 11;
 const prefixLevel = 13;
 
 function separated(rule, separator) {
   return seq(rule, repeat(seq(separator, rule)));
+}
+
+function rejected($, spelling) {
+  return optional(seq(spelling, $._unmatchable));
+}
+
+function valueAfter($, symbol) {
+  return seq(
+    symbol,
+    choice($._value_follows, seq($._value_missing, $._unmatchable)),
+  );
 }
 
 function continuation(rule) {
@@ -45,15 +51,21 @@ function exponent(marker, digits) {
 function quoted($, quote, text) {
   return seq(
     quote,
-    repeat(choice(alias(text, $.string_content), $._escape)),
+    repeat(
+      choice(
+        alias(text, $.string_content),
+        alias($._simple_escape, $.escape_sequence),
+        $.escape_sequence,
+      ),
+    ),
     continuation(quote),
   );
 }
 
-function lineComment($, empty, marker, content) {
-  return choice(
-    alias(empty, $.comment_marker),
-    seq(alias(marker, $.comment_marker), alias(content, $.comment_content)),
+function lineComment($, marker, content) {
+  return seq(
+    alias(marker, $.comment_marker),
+    choice(alias(content, $.comment_content), $._empty_content),
   );
 }
 
@@ -61,7 +73,8 @@ function attribute($, name) {
   return seq(
     "<",
     field("name", alias(name, $.identifier)),
-    alias($._greater, ">"),
+    rejected($, choice(">=", ">>")),
+    ">",
   );
 }
 
@@ -76,8 +89,16 @@ function localAttribute($) {
   );
 }
 
+function prefixExpression($) {
+  return choice($._variable, $.parenthesized_expression, $.function_call);
+}
+
 function body($) {
   return optional(field("body", $.block));
+}
+
+function functionBody($) {
+  return seq(field("parameters", $.parameters), body($), "end");
 }
 
 export default grammar({
@@ -108,6 +129,8 @@ export default grammar({
       "while",
     ],
   },
+  // Inlining _initializer or _statement makes repeated broken lines quadratic.
+  inline: ($) => [$._variable],
   conflicts: ($) => [[$.name_list]],
   word: ($) => $.identifier,
   extras: ($) => [/[ \t\n\v\f\r]/, $.short_comment, $.long_comment],
@@ -122,7 +145,6 @@ export default grammar({
     $._exponent_lower_p,
     $._exponent_upper_p,
     $._number_end,
-    $._empty_short_comment,
     $._short_comment_open,
     $._short_content,
     $.long_comment_open,
@@ -136,19 +158,26 @@ export default grammar({
     $._hex_escape_start,
     $._unicode_escape_start,
     $.code_point,
-    $._concat,
-    $._greater,
     $._anonymous_function,
+    $._value_follows,
+    $._value_missing,
     $._file_start,
-    $._empty_hash_line,
     $._hash_line_open,
     $._hash_content,
+    $._empty_content,
     $._error_sentinel,
   ],
   rules: {
-    chunk: ($) => seq(choice($._file_start, $.hash_line), optional($._block)),
-    hash_line: ($) =>
-      lineComment($, $._empty_hash_line, $._hash_line_open, $._hash_content),
+    chunk: ($) =>
+      choice(
+        seq(
+          choice($._file_start, $.hash_line),
+          repeat($._statement),
+          optional($.return_statement),
+        ),
+        seq($._unmatchable, $._block),
+      ),
+    hash_line: ($) => lineComment($, $._hash_line_open, $._hash_content),
     _block: ($) =>
       choice(
         seq(repeat1($._statement), optional($.return_statement)),
@@ -175,11 +204,7 @@ export default grammar({
       ),
     empty_statement: () => ";",
     assignment_statement: ($) =>
-      seq(
-        field("variables", $.variable_list),
-        "=",
-        field("values", $.expression_list),
-      ),
+      seq(field("variables", $.variable_list), $._initializer),
     variable_list: ($) => separated($._variable, ","),
     label_statement: ($) => seq("::", field("name", $._name), "::"),
     break_statement: () => "break",
@@ -274,7 +299,7 @@ export default grammar({
             field("name", $._name),
           ),
         ),
-        field("body", $.function_body),
+        field("body", alias($.declaration_body, $.function_body)),
       ),
     function_name: ($) =>
       seq(
@@ -289,8 +314,9 @@ export default grammar({
         alias($._anonymous_function, "function"),
         field("body", $.function_body),
       ),
-    function_body: ($) =>
-      seq(field("parameters", $.parameters), body($), "end"),
+    function_body: ($) => functionBody($),
+    // Separate declaration states to allow reuse after end.
+    declaration_body: ($) => functionBody($),
     parameters: ($) =>
       seq(
         "(",
@@ -309,13 +335,15 @@ export default grammar({
     return_statement: ($) =>
       seq(
         "return",
-        optional(field("values", $.expression_list)),
+        optional(field("values", alias($.return_list, $.expression_list))),
         optional(";"),
       ),
-    expression_list: ($) => separated($._expression, ","),
+    expression_list: ($) => separated($._expression, valueAfter($, ",")),
+    argument_list: ($) => separated($._expression, valueAfter($, ",")),
+    return_list: ($) => separated($._expression, valueAfter($, ",")),
     _expression: ($) =>
       choice(
-        $._prefix_expression,
+        prefixExpression($),
         $.vararg_expression,
         $.unary_expression,
         $.binary_expression,
@@ -338,11 +366,12 @@ export default grammar({
       ),
     binary_expression: ($) =>
       choice(
-        ...binaryLevels($).map(({ level, right, operator }) =>
+        ...binaryLevels.map(({ level, right, operator, longer }) =>
           (right ? prec.right : prec.left)(
             level,
             seq(
               field("left", $._expression),
+              longer ? rejected($, longer) : blank(),
               field("operator", operator),
               field("right", $._expression),
             ),
@@ -350,26 +379,17 @@ export default grammar({
         ),
       ),
     vararg_expression: () => "...",
-    _prefix_expression: ($) =>
-      prec(
-        prefixLevel,
-        choice($._variable, $.parenthesized_expression, $.function_call),
-      ),
+    _unmatchable: () => /[^\s\S]/,
+    _prefix_expression: ($) => prec(prefixLevel, prefixExpression($)),
     _variable: ($) => choice($._name, $.field_expression, $.index_expression),
     parenthesized_expression: ($) => seq("(", $._expression, ")"),
     field_expression: ($) =>
-      prec.left(
-        prefixLevel,
-        seq(field("table", $._prefix_expression), ".", field("field", $._name)),
-      ),
+      seq(field("table", $._prefix_expression), ".", field("field", $._name)),
     index_expression: ($) =>
-      prec.left(
-        prefixLevel,
-        seq($._index_open, field("index", $._expression), "]"),
-      ),
+      seq($._index_open, field("index", $._expression), "]"),
     _index_open: ($) => seq(field("table", $._prefix_expression), "["),
     function_call: ($) =>
-      prec.left(
+      prec(
         prefixLevel,
         seq(
           field("function", $._prefix_expression),
@@ -379,7 +399,7 @@ export default grammar({
       ),
     arguments: ($) =>
       choice(
-        seq("(", optional($.expression_list), ")"),
+        seq("(", optional(alias($.argument_list, $.expression_list)), ")"),
         $.table_constructor,
         $.short_string,
         $.long_string,
@@ -398,7 +418,7 @@ export default grammar({
               field("key", $._name),
               seq("[", field("key", $._expression), "]"),
             ),
-            "=",
+            valueAfter($, "="),
           ),
         ),
         field("value", $._expression),
@@ -448,8 +468,6 @@ export default grammar({
       ),
     short_string: ($) =>
       choice(quoted($, "'", $._single_text), quoted($, '"', $._double_text)),
-    _escape: ($) =>
-      choice(alias($._simple_escape, $.escape_sequence), $.escape_sequence),
     escape_sequence: ($) =>
       choice(
         seq(
@@ -477,12 +495,7 @@ export default grammar({
         $.long_bracket_close,
       ),
     short_comment: ($) =>
-      lineComment(
-        $,
-        $._empty_short_comment,
-        $._short_comment_open,
-        $._short_content,
-      ),
+      lineComment($, $._short_comment_open, $._short_content),
     long_comment: ($) =>
       seq(
         $.long_comment_open,

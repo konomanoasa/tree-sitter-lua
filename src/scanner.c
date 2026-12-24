@@ -51,18 +51,20 @@ static bool take_scalar(TSLexer *lexer) {
   return true;
 }
 
-static bool hash_content(TSLexer *lexer) {
+static bool hash_content(TSLexer *lexer, const bool *valid) {
+  enum Token token = EMPTY_CONTENT;
   while (lexer->lookahead != '\n' && !at_eof(lexer)) {
     if (lexer->lookahead == '\r') {
       lexer->mark_end(lexer);
       advance(lexer);
-      if (lexer->lookahead == '\n') return emit(lexer, HASH_CONTENT);
+      if (lexer->lookahead == '\n') return valid[token] && emit(lexer, token);
     } else if (!take_scalar(lexer)) {
       return false;
     }
+    token = HASH_CONTENT;
   }
   lexer->mark_end(lexer);
-  return emit(lexer, HASH_CONTENT);
+  return valid[token] && emit(lexer, token);
 }
 
 static inline bool decimal(int32_t c) {
@@ -297,19 +299,21 @@ static bool anonymous_function(TSLexer *lexer, Scanner *state) {
   return emit(lexer, ANONYMOUS_FUNCTION);
 }
 
+static bool value_start(TSLexer *lexer, const bool *valid) {
+  lexer->mark_end(lexer);
+  uint32_t comments = 0;
+  bool missing =
+    look_past_comments(lexer, &comments) && ascii_in(lexer->lookahead, ")}");
+  enum Token token = missing ? VALUE_MISSING : VALUE_FOLLOWS;
+  return valid[token] && emit(lexer, token);
+}
+
 static bool comment(TSLexer *lexer, Scanner *state, const bool *valid) {
   if (!take_comment_prefix(lexer)) return false;
   lexer->mark_end(lexer);
-  enum Token token = EMPTY_SHORT_COMMENT;
-  uint32_t width = 0;
-  if (!at_line_end(lexer)) {
-    token = SHORT_COMMENT_OPEN;
-    width = take_long_open(lexer);
-    if (width) {
-      token = LONG_COMMENT_OPEN;
-      lexer->mark_end(lexer);
-    }
-  }
+  uint32_t width = take_long_open(lexer);
+  if (width) lexer->mark_end(lexer);
+  enum Token token = width ? LONG_COMMENT_OPEN : SHORT_COMMENT_OPEN;
   if (!valid[token]) return false;
   if (state->remaining_comments) {
     --state->remaining_comments;
@@ -351,18 +355,8 @@ static bool token_start(TSLexer *lexer, Scanner *state, const bool *valid) {
     return emit(lexer, LONG_BRACKET_OPEN);
   }
   if (valid[ERROR_SENTINEL]) return false;
-  if (take_char(lexer, '.')) {
-    if (valid[LEADING_POINT] && decimal(lexer->lookahead))
-      return emit(lexer, LEADING_POINT);
-    return valid[CONCAT] &&
-      take_char(lexer, '.') &&
-      lexer->lookahead != '.' &&
-      emit(lexer, CONCAT);
-  }
-  if (valid[GREATER] && take_char(lexer, '>'))
-    return lexer->lookahead != '=' &&
-      lexer->lookahead != '>' &&
-      emit(lexer, GREATER);
+  if (valid[LEADING_POINT] && take_char(lexer, '.'))
+    return decimal(lexer->lookahead) && emit(lexer, LEADING_POINT);
   return lexer->lookahead == '-' && comment(lexer, state, valid);
 }
 
@@ -407,23 +401,14 @@ bool tree_sitter_lua_external_scanner_scan(
     if (lexer->lookahead == '\\') return escape(lexer, valid);
     return short_text(lexer, valid[SINGLE_TEXT] ? SINGLE_TEXT : DOUBLE_TEXT);
   }
-  if (valid[SHORT_CONTENT])
-    return !at_line_end(lexer) &&
-      skip_line(lexer) &&
-      emit(lexer, SHORT_CONTENT);
-  if (valid[HASH_CONTENT]) return hash_content(lexer);
-  if (
-    (valid[HASH_LINE_OPEN] || valid[EMPTY_HASH_LINE]) && take_char(lexer, '#')
-  ) {
-    lexer->mark_end(lexer);
-    if (
-      at_eof(lexer) ||
-      lexer->lookahead == '\n' ||
-      (take_char(lexer, '\r') && lexer->lookahead == '\n')
-    )
-      return valid[EMPTY_HASH_LINE] && emit(lexer, EMPTY_HASH_LINE);
-    return valid[HASH_LINE_OPEN] && emit(lexer, HASH_LINE_OPEN);
+  if (valid[SHORT_CONTENT]) {
+    if (at_line_end(lexer))
+      return valid[EMPTY_CONTENT] && emit(lexer, EMPTY_CONTENT);
+    return skip_line(lexer) && emit(lexer, SHORT_CONTENT);
   }
+  if (valid[HASH_CONTENT]) return hash_content(lexer, valid);
+  if (valid[HASH_LINE_OPEN] && take_char(lexer, '#'))
+    return emit(lexer, HASH_LINE_OPEN);
   if (valid[FILE_START]) return emit(lexer, FILE_START);
   if (
     state->delimiter_width && (valid[LONG_CONTENT] || valid[LONG_BRACKET_CLOSE])
@@ -431,6 +416,7 @@ bool tree_sitter_lua_external_scanner_scan(
     return long_body(lexer, state, valid);
   if (valid[DECIMAL_DIGITS] || valid[HEX_DIGITS] || valid[NUMBER_END])
     return number_part(lexer, valid);
+  if (valid[VALUE_FOLLOWS]) return value_start(lexer, valid);
 
   return token_start(lexer, state, valid);
 }

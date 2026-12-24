@@ -92,6 +92,10 @@ for (const { name, initial, edits } of [
     name: "repairing the closer after increasing a long string's bracket level",
     initial: "return [=[x]=]",
     edits: [
+      { startIndex: 8, remove: "=", insert: "", hasError: true },
+      { startIndex: 8, remove: "", insert: "=", hasError: false },
+      { startIndex: 12, remove: "=", insert: "", hasError: true },
+      { startIndex: 12, remove: "", insert: "=", hasError: false },
       {
         startIndex: 8,
         remove: "",
@@ -110,6 +114,10 @@ for (const { name, initial, edits } of [
     name: "repairing a long comment restores the following return statement",
     initial: "--[=[x]=]\nreturn x",
     edits: [
+      { startIndex: 3, remove: "=", insert: "", hasError: true },
+      { startIndex: 3, remove: "", insert: "=", hasError: false },
+      { startIndex: 7, remove: "=", insert: "", hasError: true },
+      { startIndex: 7, remove: "", insert: "=", hasError: false },
       {
         startIndex: 3,
         remove: "",
@@ -187,6 +195,22 @@ for (const { name, initial, edits } of [
     edits: [{ startIndex: 15, remove: "", insert: ",b", hasError: false }],
   },
   {
+    name: "removing and restoring the last argument after a comment changes the preceding comma",
+    initial: "f(a, --[[c]] b)",
+    edits: [
+      { startIndex: 13, remove: "b", insert: "", hasError: true },
+      { startIndex: 13, remove: "", insert: "b", hasError: false },
+    ],
+  },
+  {
+    name: "removing and restoring a field value after a comment changes the preceding equals sign",
+    initial: "f { x = --[[c]] b }",
+    edits: [
+      { startIndex: 16, remove: "b", insert: "", hasError: true },
+      { startIndex: 16, remove: "", insert: "b", hasError: false },
+    ],
+  },
+  {
     name: "replacing a method colon with a dot changes the call target",
     initial: "return t:m(1)",
     edits: [
@@ -255,8 +279,9 @@ test("edits beyond the token prefix leave the preceding comment body unread", ()
   for (const [source, removed, inserted] of [
     ["--[[notes]]\nfunctionality = 1", "ity", "ism"],
     ["--[[notes]]\nformat = 1", "at", "ula"],
-    ['f--[[notes]]"arg"', "a", "b"],
-    ["f--[[notes]][==[arg]==]", "a", "b"],
+    ['return--[[notes]]"arg"', "a", "b"],
+    ["return--[[notes]][==[arg]==]", "a", "b"],
+    ["do function f() end\n--[[notes]]\nfunction gat() end end", "at", "ula"],
     ["--notes\nfunctionality = 1", "ity", "ism"],
   ]) {
     const parser = createParser();

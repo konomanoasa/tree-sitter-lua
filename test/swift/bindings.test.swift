@@ -21,7 +21,9 @@ final class TreeSitterLuaTests: XCTestCase {
     ).highlights()
     let matches = highlights.filter { $0.name == "keyword.function" }.map(
       \.range)
-    XCTAssertEqual(matches, [NSRange(location: 0, length: 8)])
+    XCTAssertEqual(
+      matches,
+      [NSRange(location: 0, length: 8), NSRange(location: 46, length: 3)])
   }
 
   private func bundledHighlights() throws -> Data {

@@ -49,6 +49,7 @@ expect_token(void *state, const char *input, enum Token token, size_t length) {
   valid[token] = true;
   if (token == DECIMAL_ESCAPE_START || token == HEX_ESCAPE_START)
     valid[SINGLE_TEXT] = true;
+  if (token == EMPTY_CONTENT) valid[HASH_CONTENT] = true;
   assert(tree_sitter_lua_external_scanner_scan(state, &in.lexer, valid));
   assert(in.lexer.result_symbol == token);
   assert((in.end == SIZE_MAX ? in.pos : in.end) == length);
@@ -81,6 +82,7 @@ static void recovery_recognizes_only_unambiguous_starts(void) {
     {".5", TOKEN_COUNT, 0},
     {"e+2", TOKEN_COUNT, 0},
     {"[=[if ok then]=]", LONG_BRACKET_OPEN, 3},
+    {")", TOKEN_COUNT, 0},
     {"--comment", TOKEN_COUNT, 0},
     {"text", TOKEN_COUNT, 0},
   };
@@ -94,6 +96,34 @@ static void recovery_recognizes_only_unambiguous_starts(void) {
       assert(in.lexer.result_symbol == cases[i].token);
       assert((in.end == SIZE_MAX ? in.pos : in.end) == cases[i].length);
     }
+  }
+}
+
+static void closers_after_blank_space_and_comments_leave_no_value(void) {
+  bool valid[TOKEN_COUNT] = {
+    [VALUE_FOLLOWS] = true,
+    [VALUE_MISSING] = true,
+    [SHORT_COMMENT_OPEN] = true,
+    [LONG_COMMENT_OPEN] = true,
+  };
+  const struct {
+    const char *text;
+    enum Token token;
+  } cases[] = {
+    {" )", VALUE_MISSING},
+    {" --line\n--[[note]] )", VALUE_MISSING},
+    {"}", VALUE_MISSING},
+    {" --line\n b)", VALUE_FOLLOWS},
+    {" -1)", VALUE_FOLLOWS},
+    {" --[[ )", VALUE_FOLLOWS},
+    {"", VALUE_FOLLOWS},
+  };
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    Scanner state = {0};
+    Input in = mock_input(cases[i].text);
+    assert(tree_sitter_lua_external_scanner_scan(&state, &in.lexer, valid));
+    assert(in.lexer.result_symbol == cases[i].token);
+    assert(in.end == 0);
   }
 }
 
@@ -117,10 +147,11 @@ int main(void) {
   expect_token(&state, "\\0654", DECIMAL_ESCAPE_START, 1);
   expect_token(&state, "\\x41A", HEX_ESCAPE_START, 2);
   expect_token(&state, "--[==x", SHORT_COMMENT_OPEN, 2);
-  expect_token(&state, "#\r\n", EMPTY_HASH_LINE, 1);
-  expect_token(&state, "#\rx", HASH_LINE_OPEN, 1);
+  expect_token(&state, "\r\n", EMPTY_CONTENT, 0);
+  expect_token(&state, "\rx", HASH_CONTENT, 2);
   exponent_markers_require_a_digit_beyond_the_sign();
   recovery_recognizes_only_unambiguous_starts();
+  closers_after_blank_space_and_comments_leave_no_value();
   restored_long_bracket_level_matches_only_the_original_closer();
   return 0;
 }
