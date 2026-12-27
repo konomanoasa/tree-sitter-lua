@@ -111,6 +111,16 @@ for (const { name, initial, edits } of [
     ],
   },
   {
+    name: "editing a comment marker changes the role of the long brackets",
+    initial: "-- a\n--[[x]]\nreturn 1",
+    edits: [
+      { startIndex: 7, remove: "", insert: " ", hasError: false },
+      { startIndex: 7, remove: " ", insert: "", hasError: false },
+      { startIndex: 8, remove: "[", insert: "", hasError: false },
+      { startIndex: 8, remove: "", insert: "[", hasError: false },
+    ],
+  },
+  {
     name: "repairing a long comment restores the following return statement",
     initial: "--[=[x]=]\nreturn x",
     edits: [

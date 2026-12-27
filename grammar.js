@@ -145,12 +145,14 @@ export default grammar({
     $._exponent_lower_p,
     $._exponent_upper_p,
     $._number_end,
-    $._short_comment_open,
+    $._comment_prefix,
+    $._short_comment_start,
     $._short_content,
-    $.long_comment_open,
-    $.long_bracket_open,
-    $._long_content,
-    $.long_bracket_close,
+    $._long_comment_start,
+    $._long_bracket_open,
+    $._long_string_content,
+    $._long_comment_content,
+    $._long_bracket_close,
     $._single_text,
     $._double_text,
     $._simple_escape,
@@ -488,18 +490,34 @@ export default grammar({
           continuation("}"),
         ),
       ),
+    bracket_level: () => continuation(/=+/),
+    long_bracket_open: ($) =>
+      seq(alias($._long_bracket_open, "["), $._long_open_tail),
+    long_comment_open: ($) =>
+      seq(alias($._comment_prefix, "--"), continuation("["), $._long_open_tail),
+    _long_open_tail: ($) => seq(optional($.bracket_level), continuation("[")),
+    long_bracket_close: ($) =>
+      seq(
+        alias($._long_bracket_close, "]"),
+        optional($.bracket_level),
+        continuation("]"),
+      ),
     long_string: ($) =>
       seq(
         $.long_bracket_open,
-        optional(alias($._long_content, $.string_content)),
+        optional(alias($._long_string_content, $.string_content)),
         $.long_bracket_close,
       ),
     short_comment: ($) =>
-      lineComment($, $._short_comment_open, $._short_content),
+      seq(
+        $._short_comment_start,
+        lineComment($, $._comment_prefix, $._short_content),
+      ),
     long_comment: ($) =>
       seq(
+        $._long_comment_start,
         $.long_comment_open,
-        optional(alias($._long_content, $.comment_content)),
+        optional(alias($._long_comment_content, $.comment_content)),
         $.long_bracket_close,
       ),
   },

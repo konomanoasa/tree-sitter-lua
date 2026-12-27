@@ -81,7 +81,7 @@ static void recovery_recognizes_only_unambiguous_starts(void) {
     {"0x.\nlocal", TOKEN_COUNT, 0},
     {".5", TOKEN_COUNT, 0},
     {"e+2", TOKEN_COUNT, 0},
-    {"[=[if ok then]=]", LONG_BRACKET_OPEN, 3},
+    {"[=[if ok then]=]", LONG_BRACKET_OPEN, 1},
     {")", TOKEN_COUNT, 0},
     {"--comment", TOKEN_COUNT, 0},
     {"text", TOKEN_COUNT, 0},
@@ -103,8 +103,8 @@ static void closers_after_blank_space_and_comments_leave_no_value(void) {
   bool valid[TOKEN_COUNT] = {
     [VALUE_FOLLOWS] = true,
     [VALUE_MISSING] = true,
-    [SHORT_COMMENT_OPEN] = true,
-    [LONG_COMMENT_OPEN] = true,
+    [SHORT_COMMENT_START] = true,
+    [LONG_COMMENT_START] = true,
   };
   const struct {
     const char *text;
@@ -130,14 +130,14 @@ static void closers_after_blank_space_and_comments_leave_no_value(void) {
 static void restored_long_bracket_level_matches_only_the_original_closer(void) {
   char snapshot[TREE_SITTER_SERIALIZATION_BUFFER_SIZE];
   void *state = tree_sitter_lua_external_scanner_create();
-  expect_token(state, "[==[", LONG_BRACKET_OPEN, 4);
+  expect_token(state, "[==[", LONG_BRACKET_OPEN, 1);
   unsigned size = tree_sitter_lua_external_scanner_serialize(state, snapshot);
   assert(size > 0 && size <= sizeof(snapshot));
   tree_sitter_lua_external_scanner_destroy(state);
   state = tree_sitter_lua_external_scanner_create();
   tree_sitter_lua_external_scanner_deserialize(state, snapshot, size);
-  expect_token(state, "]=]x]==]", LONG_CONTENT, 4);
-  expect_token(state, "]==]", LONG_BRACKET_CLOSE, 4);
+  expect_token(state, "]=]x]==]", LONG_STRING_CONTENT, 4);
+  expect_token(state, "]==]", LONG_BRACKET_CLOSE, 1);
   assert(tree_sitter_lua_external_scanner_serialize(state, snapshot) == 0);
   tree_sitter_lua_external_scanner_destroy(state);
 }
@@ -146,7 +146,11 @@ int main(void) {
   Scanner state = {0};
   expect_token(&state, "\\0654", DECIMAL_ESCAPE_START, 1);
   expect_token(&state, "\\x41A", HEX_ESCAPE_START, 2);
-  expect_token(&state, "--[==x", SHORT_COMMENT_OPEN, 2);
+  expect_token(&state, "--[==x", SHORT_COMMENT_START, 0);
+  expect_token(&state, "--[==[x]==]", LONG_COMMENT_START, 0);
+  expect_token(&state, "--[==[x]==]", COMMENT_PREFIX, 2);
+  expect_token(&state, "x]==]", LONG_COMMENT_CONTENT, 1);
+  expect_token(&state, "]==]", LONG_BRACKET_CLOSE, 1);
   expect_token(&state, "\r\n", EMPTY_CONTENT, 0);
   expect_token(&state, "\rx", HASH_CONTENT, 2);
   exponent_markers_require_a_digit_beyond_the_sign();

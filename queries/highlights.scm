@@ -20,27 +20,48 @@
 
 ([
   (comment_marker)
-  (long_comment_open)
   (comment_content)
 ] @comment
   (#not-eq? @comment ""))
 
+(long_comment_open
+  [
+    "--"
+    "["
+    (bracket_level)
+  ] @comment
+  (#not-eq? @comment ""))
+
 (long_comment
-  (long_bracket_close) @comment
+  (long_bracket_close
+    [
+      "]"
+      (bracket_level)
+    ] @comment)
   (#not-eq? @comment ""))
 
 ([
   "'"
   "\""
-  (long_bracket_open)
 ] @punctuation.delimiter
   (#not-eq? @punctuation.delimiter ""))
 
 ((string_content) @string
   (#not-eq? @string ""))
 
+(long_bracket_open
+  [
+    "["
+    (bracket_level)
+  ] @punctuation.delimiter
+  (#not-eq? @punctuation.delimiter ""))
+
 (long_string
-  (long_bracket_close) @punctuation.delimiter
+  (long_bracket_close
+    [
+      "]"
+      (bracket_level)
+    ] @punctuation.delimiter)
   (#not-eq? @punctuation.delimiter ""))
 
 ([
@@ -119,11 +140,23 @@
 ([
   "("
   ")"
-  "["
-  "]"
   "{"
   "}"
 ] @punctuation.bracket
+  (#not-eq? @punctuation.bracket ""))
+
+([
+  (index_expression
+    [
+      "["
+      "]"
+    ] @punctuation.bracket)
+  (table_field
+    [
+      "["
+      "]"
+    ] @punctuation.bracket)
+]
   (#not-eq? @punctuation.bracket ""))
 
 ([

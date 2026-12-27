@@ -8,9 +8,11 @@ return [=[a]]b]=], [[]]
   (return_statement
     values: (expression_list
       (long_string
-        (long_bracket_open)
+        (long_bracket_open
+          (bracket_level))
         (string_content)
-        (long_bracket_close))
+        (long_bracket_close
+          (bracket_level)))
       (long_string
         (long_bracket_open)
         (long_bracket_close)))))
@@ -30,9 +32,15 @@ s:match "["
 0:2  - 0:7        method: identifier `match`
 0:8  - 0:17       arguments: arguments
 0:8  - 0:17         long_string
-0:8  - 0:11           long_bracket_open `[=[`
+0:8  - 0:11           long_bracket_open
+0:8  - 0:9              "["
+0:9  - 0:10             bracket_level `=`
+0:10 - 0:11             "["
 0:11 - 0:14           string_content `%d+`
-0:14 - 0:17           long_bracket_close `]=]`
+0:14 - 0:17           long_bracket_close
+0:14 - 0:15             "]"
+0:15 - 0:16             bracket_level `=`
+0:16 - 0:17             "]"
 1:0  - 1:11     function_call
 1:0  - 1:1        function: identifier `s`
 1:1  - 1:2        ":"
@@ -60,9 +68,11 @@ return [=[x]===]=]
   (return_statement
     values: (expression_list
       (long_string
-        (long_bracket_open)
+        (long_bracket_open
+          (bracket_level))
         (string_content)
-        (long_bracket_close)))))
+        (long_bracket_close
+          (bracket_level))))))
 
 ==================
 Escapes keep their source spans and quotes delimit short strings

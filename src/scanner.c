@@ -216,16 +216,17 @@ static uint32_t long_bracket_width(TSLexer *lexer) {
   return width;
 }
 
-static uint32_t take_long_open(TSLexer *lexer) {
-  if (!take_char(lexer, '[')) return 0;
+static uint32_t long_open_tail(TSLexer *lexer) {
   uint32_t width = long_bracket_width(lexer);
   return take_char(lexer, '[') ? width : 0;
 }
 
-static bool take_long_close(TSLexer *lexer, uint32_t width) {
-  return take_char(lexer, ']') &&
-    long_bracket_width(lexer) == width &&
-    take_char(lexer, ']');
+static uint32_t take_long_open(TSLexer *lexer) {
+  return take_char(lexer, '[') ? long_open_tail(lexer) : 0;
+}
+
+static bool long_close_tail(TSLexer *lexer, uint32_t width) {
+  return long_bracket_width(lexer) == width && take_char(lexer, ']');
 }
 
 static bool take_comment_prefix(TSLexer *lexer) {
@@ -269,7 +270,7 @@ scan_to_long_close(TSLexer *lexer, uint32_t width, bool mark_content) {
       if (!take_scalar(lexer)) return false;
     }
     if (mark_content) lexer->mark_end(lexer);
-    if (lexer->lookahead != ']' || take_long_close(lexer, width)) return true;
+    if (!take_char(lexer, ']') || long_close_tail(lexer, width)) return true;
   }
 }
 
@@ -309,11 +310,10 @@ static bool value_start(TSLexer *lexer, const bool *valid) {
 }
 
 static bool comment(TSLexer *lexer, Scanner *state, const bool *valid) {
-  if (!take_comment_prefix(lexer)) return false;
   lexer->mark_end(lexer);
+  if (!take_comment_prefix(lexer)) return false;
   uint32_t width = take_long_open(lexer);
-  if (width) lexer->mark_end(lexer);
-  enum Token token = width ? LONG_COMMENT_OPEN : SHORT_COMMENT_OPEN;
+  enum Token token = width ? LONG_COMMENT_START : SHORT_COMMENT_START;
   if (!valid[token]) return false;
   if (state->remaining_comments) {
     --state->remaining_comments;
@@ -329,14 +329,19 @@ static bool comment(TSLexer *lexer, Scanner *state, const bool *valid) {
 
 static bool long_body(TSLexer *lexer, Scanner *state, const bool *valid) {
   if (at_eof(lexer) || lexer->lookahead < 0) return false;
-  if (take_long_close(lexer, state->delimiter_width)) {
-    if (!valid[LONG_BRACKET_CLOSE]) return false;
-    state->delimiter_width = 0;
-    return emit(lexer, LONG_BRACKET_CLOSE);
+  if (take_char(lexer, ']')) {
+    lexer->mark_end(lexer);
+    if (long_close_tail(lexer, state->delimiter_width)) {
+      if (!valid[LONG_BRACKET_CLOSE]) return false;
+      state->delimiter_width = 0;
+      return emit(lexer, LONG_BRACKET_CLOSE);
+    }
   }
-  if (!valid[LONG_CONTENT]) return false;
-  return scan_to_long_close(lexer, state->delimiter_width, true) &&
-    emit(lexer, LONG_CONTENT);
+  enum Token content =
+    valid[LONG_COMMENT_CONTENT] ? LONG_COMMENT_CONTENT : LONG_STRING_CONTENT;
+  return valid[content] &&
+    scan_to_long_close(lexer, state->delimiter_width, true) &&
+    emit(lexer, content);
 }
 
 static bool token_start(TSLexer *lexer, Scanner *state, const bool *valid) {
@@ -349,7 +354,9 @@ static bool token_start(TSLexer *lexer, Scanner *state, const bool *valid) {
   )
     return hex_prefix(lexer, valid);
   if (lexer->lookahead == '[' && valid[LONG_BRACKET_OPEN]) {
-    uint32_t width = take_long_open(lexer);
+    advance(lexer);
+    lexer->mark_end(lexer);
+    uint32_t width = long_open_tail(lexer);
     if (!width) return false;
     state->delimiter_width = width;
     return emit(lexer, LONG_BRACKET_OPEN);
@@ -396,6 +403,8 @@ bool tree_sitter_lua_external_scanner_scan(
   Scanner *state = payload;
   if (!state) return false;
   if (valid[ERROR_SENTINEL]) return token_start(lexer, state, valid);
+  if (valid[COMMENT_PREFIX])
+    return take_comment_prefix(lexer) && emit(lexer, COMMENT_PREFIX);
   if (valid[CODE_POINT]) return code_point(lexer) && emit(lexer, CODE_POINT);
   if (valid[SINGLE_TEXT] || valid[DOUBLE_TEXT]) {
     if (lexer->lookahead == '\\') return escape(lexer, valid);
@@ -411,7 +420,10 @@ bool tree_sitter_lua_external_scanner_scan(
     return emit(lexer, HASH_LINE_OPEN);
   if (valid[FILE_START]) return emit(lexer, FILE_START);
   if (
-    state->delimiter_width && (valid[LONG_CONTENT] || valid[LONG_BRACKET_CLOSE])
+    state->delimiter_width &&
+    (valid[LONG_STRING_CONTENT] ||
+      valid[LONG_COMMENT_CONTENT] ||
+      valid[LONG_BRACKET_CLOSE])
   )
     return long_body(lexer, state, valid);
   if (valid[DECIMAL_DIGITS] || valid[HEX_DIGITS] || valid[NUMBER_END])

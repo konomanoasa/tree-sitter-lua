@@ -164,6 +164,31 @@ test("final captures distinguish block keywords, method roles, computed keys, st
   );
 });
 
+test("adjacent comments and a long string keep distinct delimiter leaves", () => {
+  const source = "-- a\n--[==[]==]return [[]]";
+  const root = createParser().parse(source).rootNode;
+  assert.equal(root.hasError, false);
+  assert.deepEqual(
+    query.captures(root).map(({ name, node }) => [name, node.type, node.text]),
+    [
+      ["comment", "comment_marker", "--"],
+      ["comment", "comment_content", " a"],
+      ["comment", "--", "--"],
+      ["comment", "[", "["],
+      ["comment", "bracket_level", "=="],
+      ["comment", "[", "["],
+      ["comment", "]", "]"],
+      ["comment", "bracket_level", "=="],
+      ["comment", "]", "]"],
+      ["keyword.return", "return", "return"],
+      ["punctuation.delimiter", "[", "["],
+      ["punctuation.delimiter", "[", "["],
+      ["punctuation.delimiter", "]", "]"],
+      ["punctuation.delimiter", "]", "]"],
+    ],
+  );
+});
+
 test("incomplete syntax highlights only leaves present in the source", () => {
   const parser = createParser();
   for (const [source, text, expectedName] of [

@@ -6,9 +6,11 @@ Long comment ends at matching level before return
 
 (chunk
   (long_comment
-    (long_comment_open)
+    (long_comment_open
+      (bracket_level))
     (comment_content)
-    (long_bracket_close))
+    (long_bracket_close
+      (bracket_level)))
   (return_statement
     values: (expression_list
       (number

@@ -3289,6 +3289,129 @@
         }
       ]
     },
+    "bracket_level": {
+      "type": "IMMEDIATE_TOKEN",
+      "content": {
+        "type": "PREC",
+        "value": -1,
+        "content": {
+          "type": "PATTERN",
+          "value": "=+"
+        }
+      }
+    },
+    "long_bracket_open": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_long_bracket_open"
+          },
+          "named": false,
+          "value": "["
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_long_open_tail"
+        }
+      ]
+    },
+    "long_comment_open": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_comment_prefix"
+          },
+          "named": false,
+          "value": "--"
+        },
+        {
+          "type": "IMMEDIATE_TOKEN",
+          "content": {
+            "type": "PREC",
+            "value": -1,
+            "content": {
+              "type": "STRING",
+              "value": "["
+            }
+          }
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_long_open_tail"
+        }
+      ]
+    },
+    "_long_open_tail": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "bracket_level"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "IMMEDIATE_TOKEN",
+          "content": {
+            "type": "PREC",
+            "value": -1,
+            "content": {
+              "type": "STRING",
+              "value": "["
+            }
+          }
+        }
+      ]
+    },
+    "long_bracket_close": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_long_bracket_close"
+          },
+          "named": false,
+          "value": "]"
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "bracket_level"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "IMMEDIATE_TOKEN",
+          "content": {
+            "type": "PREC",
+            "value": -1,
+            "content": {
+              "type": "STRING",
+              "value": "]"
+            }
+          }
+        }
+      ]
+    },
     "long_string": {
       "type": "SEQ",
       "members": [
@@ -3303,7 +3426,7 @@
               "type": "ALIAS",
               "content": {
                 "type": "SYMBOL",
-                "name": "_long_content"
+                "name": "_long_string_content"
               },
               "named": true,
               "value": "string_content"
@@ -3323,29 +3446,38 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "ALIAS",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_short_comment_open"
-          },
-          "named": true,
-          "value": "comment_marker"
+          "type": "SYMBOL",
+          "name": "_short_comment_start"
         },
         {
-          "type": "CHOICE",
+          "type": "SEQ",
           "members": [
             {
               "type": "ALIAS",
               "content": {
                 "type": "SYMBOL",
-                "name": "_short_content"
+                "name": "_comment_prefix"
               },
               "named": true,
-              "value": "comment_content"
+              "value": "comment_marker"
             },
             {
-              "type": "SYMBOL",
-              "name": "_empty_content"
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "_short_content"
+                  },
+                  "named": true,
+                  "value": "comment_content"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "_empty_content"
+                }
+              ]
             }
           ]
         }
@@ -3354,6 +3486,10 @@
     "long_comment": {
       "type": "SEQ",
       "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_long_comment_start"
+        },
         {
           "type": "SYMBOL",
           "name": "long_comment_open"
@@ -3365,7 +3501,7 @@
               "type": "ALIAS",
               "content": {
                 "type": "SYMBOL",
-                "name": "_long_content"
+                "name": "_long_comment_content"
               },
               "named": true,
               "value": "comment_content"
@@ -3445,7 +3581,11 @@
     },
     {
       "type": "SYMBOL",
-      "name": "_short_comment_open"
+      "name": "_comment_prefix"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_short_comment_start"
     },
     {
       "type": "SYMBOL",
@@ -3453,19 +3593,23 @@
     },
     {
       "type": "SYMBOL",
-      "name": "long_comment_open"
+      "name": "_long_comment_start"
     },
     {
       "type": "SYMBOL",
-      "name": "long_bracket_open"
+      "name": "_long_bracket_open"
     },
     {
       "type": "SYMBOL",
-      "name": "_long_content"
+      "name": "_long_string_content"
     },
     {
       "type": "SYMBOL",
-      "name": "long_bracket_close"
+      "name": "_long_comment_content"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_long_bracket_close"
     },
     {
       "type": "SYMBOL",
