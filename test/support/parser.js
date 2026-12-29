@@ -1,8 +1,8 @@
-import lua from "@konomanoasa/tree-sitter-lua";
 import Parser from "tree-sitter";
+import language from "../../bindings/node/index.js";
 
 export function createParser() {
   const parser = new Parser();
-  parser.setLanguage(lua);
+  parser.setLanguage(language);
   return parser;
 }

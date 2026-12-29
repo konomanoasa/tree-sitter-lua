@@ -10,6 +10,8 @@
 [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for
 Lua 5.5.1.
 
+This grammar was written from scratch.
+
 ## Installation
 
 ```sh

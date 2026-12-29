@@ -129,7 +129,6 @@ export default grammar({
       "while",
     ],
   },
-  // Inlining _initializer or _statement makes repeated broken lines quadratic.
   inline: ($) => [$._variable],
   conflicts: ($) => [[$.name_list]],
   word: ($) => $.identifier,
@@ -317,7 +316,7 @@ export default grammar({
         field("body", $.function_body),
       ),
     function_body: ($) => functionBody($),
-    // Separate declaration states to allow reuse after end.
+    // Separate states allow reuse after `end`.
     declaration_body: ($) => functionBody($),
     parameters: ($) =>
       seq(
