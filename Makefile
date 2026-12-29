@@ -1,5 +1,5 @@
 NAME := tree-sitter-lua
-VERSION := 0.8.1
+VERSION := 0.9.0
 DESCRIPTION := Tree-sitter grammar for Lua.
 HOMEPAGE_URL := https://github.com/konomanoasa/tree-sitter-lua
 
