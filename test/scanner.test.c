@@ -55,30 +55,64 @@ expect_token(void *state, const char *input, enum Token token, size_t length) {
   assert((in.end == SIZE_MAX ? in.pos : in.end) == length);
 }
 
-static void exponent_markers_require_a_digit_beyond_the_sign(void) {
-  Scanner state = {0};
-  bool valid[TOKEN_COUNT] = {[NUMBER_END] = true, [EXPONENT_LOWER_P] = true};
-  Input in = mock_input("p-2");
-  assert(tree_sitter_lua_external_scanner_scan(&state, &in.lexer, valid));
-  assert(in.lexer.result_symbol == EXPONENT_LOWER_P);
-  assert(in.end == 1 && in.pos == 2);
-  in = mock_input("p-\nlocal");
-  assert(!tree_sitter_lua_external_scanner_scan(&state, &in.lexer, valid));
+typedef struct {
+  const char *text;
+  enum Token token;
+  size_t length;
+} Start;
+
+static void
+expect_starts(const bool *valid, const Start *starts, size_t count) {
+  for (size_t i = 0; i < count; ++i) {
+    Scanner state = {0};
+    Input in = mock_input(starts[i].text);
+    bool found =
+      tree_sitter_lua_external_scanner_scan(&state, &in.lexer, valid);
+    assert(found == (starts[i].token != TOKEN_COUNT));
+    if (found) {
+      assert(in.lexer.result_symbol == starts[i].token);
+      assert((in.end == SIZE_MAX ? in.pos : in.end) == starts[i].length);
+    }
+  }
+}
+
+static void numerals_start_only_if_their_spelling_and_end_are_valid(void) {
+  const bool valid[TOKEN_COUNT] = {
+    [LEADING_DIGITS] = true,
+    [LEADING_POINT] = true,
+    [HEX_PREFIX_LOWER] = true,
+    [HEX_PREFIX_UPPER] = true,
+  };
+  const Start starts[] = {
+    {"12.5e-3)", LEADING_DIGITS, 2},
+    {"0", LEADING_DIGITS, 1},
+    {"1.", LEADING_DIGITS, 1},
+    {".5E3 ", LEADING_POINT, 1},
+    {"0x.8p+1,", HEX_PREFIX_LOWER, 2},
+    {"0XFe+1", HEX_PREFIX_UPPER, 2},
+    {"1y", TOKEN_COUNT, 0},
+    {"1..2", TOKEN_COUNT, 0},
+    {".5.", TOKEN_COUNT, 0},
+    {".e1", TOKEN_COUNT, 0},
+    {"0x", TOKEN_COUNT, 0},
+    {"0x.p1", TOKEN_COUNT, 0},
+    {"1e+\nlocal", TOKEN_COUNT, 0},
+    {"0x1p-\nlocal", TOKEN_COUNT, 0},
+    {"0x1p5f", TOKEN_COUNT, 0},
+  };
+  expect_starts(valid, starts, sizeof(starts) / sizeof(starts[0]));
 }
 
 static void recovery_recognizes_only_unambiguous_starts(void) {
   bool valid[TOKEN_COUNT];
   for (size_t i = 0; i < TOKEN_COUNT; ++i) valid[i] = true;
-  const struct {
-    const char *text;
-    enum Token token;
-    size_t length;
-  } cases[] = {
+  const Start starts[] = {
     {"function --line\n--[[note]] ()", ANONYMOUS_FUNCTION, 8},
     {"function --[[note]] f()", TOKEN_COUNT, 0},
     {"functionality()", TOKEN_COUNT, 0},
     {"0X.f", HEX_PREFIX_UPPER, 2},
-    {"0x.\nlocal", TOKEN_COUNT, 0},
+    {"12 local", LEADING_DIGITS, 2},
+    {"12local", TOKEN_COUNT, 0},
     {".5", TOKEN_COUNT, 0},
     {"e+2", TOKEN_COUNT, 0},
     {"[=[if ok then]=]", LONG_BRACKET_OPEN, 1},
@@ -86,17 +120,7 @@ static void recovery_recognizes_only_unambiguous_starts(void) {
     {"--comment", TOKEN_COUNT, 0},
     {"text", TOKEN_COUNT, 0},
   };
-  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
-    Scanner state = {0};
-    Input in = mock_input(cases[i].text);
-    bool found =
-      tree_sitter_lua_external_scanner_scan(&state, &in.lexer, valid);
-    assert(found == (cases[i].token != TOKEN_COUNT));
-    if (found) {
-      assert(in.lexer.result_symbol == cases[i].token);
-      assert((in.end == SIZE_MAX ? in.pos : in.end) == cases[i].length);
-    }
-  }
+  expect_starts(valid, starts, sizeof(starts) / sizeof(starts[0]));
 }
 
 static void closers_after_blank_space_and_comments_leave_no_value(void) {
@@ -153,7 +177,7 @@ int main(void) {
   expect_token(&state, "]==]", LONG_BRACKET_CLOSE, 1);
   expect_token(&state, "\r\n", EMPTY_CONTENT, 0);
   expect_token(&state, "\rx", HASH_CONTENT, 2);
-  exponent_markers_require_a_digit_beyond_the_sign();
+  numerals_start_only_if_their_spelling_and_end_are_valid();
   recovery_recognizes_only_unambiguous_starts();
   closers_after_blank_space_and_comments_leave_no_value();
   restored_long_bracket_level_matches_only_the_original_closer();

@@ -46,6 +46,16 @@ const cases = [
     remove: " do",
     kept: surrounding,
   })),
+  ...[
+    ["::a::", "a::", "a.."],
+    ["local x <const> = 5", "> =", ""],
+  ].map(([source, remove, insert]) => ({
+    name: `A name in ${source} followed by an unexpected token preserves the surrounding declarations`,
+    source,
+    remove,
+    insert,
+    kept: surrounding,
+  })),
   {
     name: "An unclosed if preserves the preceding declaration",
     source: "if ok then work() end",

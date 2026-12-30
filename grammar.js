@@ -33,6 +33,14 @@ function continuation(rule) {
   return token.immediate(prec(-1, rule));
 }
 
+function decimalDigits($) {
+  return alias(continuation(/[0-9]+/), $.decimal_digits);
+}
+
+function hexDigits($) {
+  return alias(continuation(/[0-9a-fA-F]+/), $.hex_digits);
+}
+
 function mantissa(integer, point, digits) {
   return choice(
     seq(integer, optional(seq(continuation("."), optional(digits)))),
@@ -40,11 +48,11 @@ function mantissa(integer, point, digits) {
   );
 }
 
-function exponent(marker, digits) {
+function exponent($, ...markers) {
   return seq(
-    marker,
+    choice(...markers.map(continuation)),
     optional(choice(continuation("+"), continuation("-"))),
-    digits,
+    decimalDigits($),
   );
 }
 
@@ -69,24 +77,8 @@ function lineComment($, marker, content) {
   );
 }
 
-function attribute($, name) {
-  return seq(
-    "<",
-    field("name", alias(name, $.identifier)),
-    rejected($, choice(">=", ">>")),
-    ">",
-  );
-}
-
-function attributeField($, rule) {
-  return field("attribute", alias(rule, $.attribute));
-}
-
-function localAttribute($) {
-  return choice(
-    attributeField($, $.const_attribute),
-    attributeField($, $.close_attribute),
-  );
+function name($) {
+  return choice($.identifier, alias("global", $.identifier));
 }
 
 function prefixExpression($) {
@@ -134,15 +126,10 @@ export default grammar({
   word: ($) => $.identifier,
   extras: ($) => [/[ \t\n\v\f\r]/, $.short_comment, $.long_comment],
   externals: ($) => [
+    $._leading_digits,
     $._leading_point,
     $._hex_prefix_lower,
     $._hex_prefix_upper,
-    $.decimal_digits,
-    $.hex_digits,
-    $._exponent_lower_e,
-    $._exponent_upper_e,
-    $._exponent_lower_p,
-    $._exponent_upper_p,
     $._number_end,
     $._comment_prefix,
     $._short_comment_start,
@@ -207,7 +194,7 @@ export default grammar({
     assignment_statement: ($) =>
       seq(field("variables", $.variable_list), $._initializer),
     variable_list: ($) => separated($._variable, ","),
-    label_statement: ($) => seq("::", field("name", $._name), "::"),
+    label_statement: ($) => seq("::", field("name", name($)), "::"),
     break_statement: () => "break",
     goto_statement: ($) => seq("goto", field("name", $._name)),
     do_statement: ($) => seq("do", body($), "end"),
@@ -260,36 +247,20 @@ export default grammar({
       seq(
         "global",
         choice(
-          seq(
-            field(
-              "names",
-              alias($.global_attribute_name_list, $.attribute_name_list),
-            ),
-            optional($._initializer),
-          ),
-          seq(
-            optional(attributeField($, $.const_attribute)),
-            field("all", "*"),
-          ),
+          seq(field("names", $.attribute_name_list), optional($._initializer)),
+          seq(optional(field("attribute", $.attribute)), field("all", "*")),
         ),
       ),
     _initializer: ($) => seq("=", field("values", $.expression_list)),
     attribute_name_list: ($) =>
-      seq(optional(localAttribute($)), separated($.attributed_name, ",")),
-    global_attribute_name_list: ($) =>
       seq(
-        optional(attributeField($, $.const_attribute)),
-        separated(alias($.global_attributed_name, $.attributed_name), ","),
+        optional(field("attribute", $.attribute)),
+        separated($.attributed_name, ","),
       ),
     attributed_name: ($) =>
-      seq(field("name", $._name), optional(localAttribute($))),
-    global_attributed_name: ($) =>
-      seq(
-        field("name", $._name),
-        optional(attributeField($, $.const_attribute)),
-      ),
-    const_attribute: ($) => attribute($, "const"),
-    close_attribute: ($) => attribute($, "close"),
+      seq(field("name", $._name), optional(field("attribute", $.attribute))),
+    attribute: ($) =>
+      seq("<", field("name", name($)), rejected($, choice(">=", ">>")), ">"),
     function_declaration: ($) =>
       seq(
         choice(
@@ -424,7 +395,7 @@ export default grammar({
         ),
         field("value", $._expression),
       ),
-    _name: ($) => choice($.identifier, alias("global", $.identifier)),
+    _name: ($) => name($),
     identifier: () => /[a-zA-Z_][a-zA-Z0-9_]*/,
     nil: () => "nil",
     true: () => "true",
@@ -434,9 +405,9 @@ export default grammar({
         choice(
           seq(
             mantissa(
-              alias(/[0-9]+/, $.decimal_digits),
+              alias($._leading_digits, $.decimal_digits),
               alias($._leading_point, "."),
-              $.decimal_digits,
+              decimalDigits($),
             ),
             optional($.exponent_part),
           ),
@@ -445,28 +416,14 @@ export default grammar({
               alias($._hex_prefix_lower, "0x"),
               alias($._hex_prefix_upper, "0X"),
             ),
-            mantissa($.hex_digits, continuation("."), $.hex_digits),
+            mantissa(hexDigits($), continuation("."), hexDigits($)),
             optional(alias($._hex_exponent_part, $.exponent_part)),
           ),
         ),
         $._number_end,
       ),
-    exponent_part: ($) =>
-      exponent(
-        choice(
-          alias($._exponent_lower_e, "e"),
-          alias($._exponent_upper_e, "E"),
-        ),
-        $.decimal_digits,
-      ),
-    _hex_exponent_part: ($) =>
-      exponent(
-        choice(
-          alias($._exponent_lower_p, "p"),
-          alias($._exponent_upper_p, "P"),
-        ),
-        $.decimal_digits,
-      ),
+    exponent_part: ($) => exponent($, "e", "E"),
+    _hex_exponent_part: ($) => exponent($, "p", "P"),
     short_string: ($) =>
       choice(quoted($, "'", $._single_text), quoted($, '"', $._double_text)),
     escape_sequence: ($) =>

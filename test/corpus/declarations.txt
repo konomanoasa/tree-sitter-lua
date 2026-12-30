@@ -52,18 +52,38 @@ local <const> a, b<close> = 1,t
       (identifier))))
 
 ==================
-Close is a local attribute
-:error
+The attribute of a global declaration may be any name
 ==================
 global x<close>
+global<close> *
 ---
 
+(chunk
+  (global_declaration
+    names: (attribute_name_list
+      (attributed_name
+        name: (identifier)
+        attribute: (attribute
+          name: (identifier)))))
+  (global_declaration
+    attribute: (attribute
+      name: (identifier))))
+
 ==================
-Unknown attribute names are rejected
-:error
+The attribute of a local declaration may be any name
 ==================
-local a<readonly>
+local <global> a<readonly>
 ---
+
+(chunk
+  (local_declaration
+    names: (attribute_name_list
+      attribute: (attribute
+        name: (identifier))
+      (attributed_name
+        name: (identifier)
+        attribute: (attribute
+          name: (identifier))))))
 
 ==================
 Greater-or-equal cannot be split into an attribute close and initializer

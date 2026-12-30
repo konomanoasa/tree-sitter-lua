@@ -23,6 +23,24 @@ test("spaces and comments cannot separate parts of a numeral, Unicode escape or 
   }
 });
 
+test("a name, keyword or operator touching a numeral leaves a visible error", () => {
+  const isVisible = (node) =>
+    node.isError || node.isMissing || node.children.some(isVisible);
+  const parser = createParser();
+  for (const source of [
+    "x = 1y = 2",
+    "x = 1break",
+    "x = 1.y = 2",
+    "x = .5f()",
+    "x = .5..y",
+    "x = 1e=2",
+    "x = 0x=2",
+    "x = 0x1p'a'",
+  ]) {
+    assert.ok(isVisible(parser.parse(source).rootNode), source);
+  }
+});
+
 test("call names, argument positions and find options preserve the same string content", () => {
   const parser = createParser();
   for (const source of [

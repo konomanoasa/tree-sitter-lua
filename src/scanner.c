@@ -82,58 +82,41 @@ static int digit_value(int32_t c) {
   return -1;
 }
 
-static bool hex_prefix(TSLexer *lexer, const bool *valid) {
-  advance(lexer);
-  if (!ascii_in(lexer->lookahead, "xX")) return false;
-  enum Token prefix =
-    lexer->lookahead == 'x' ? HEX_PREFIX_LOWER : HEX_PREFIX_UPPER;
-  advance(lexer);
-  lexer->mark_end(lexer);
-  take_char(lexer, '.');
-  return valid[prefix] &&
-    digit_value(lexer->lookahead) >= 0 &&
-    emit(lexer, prefix);
+static bool take_digits(TSLexer *lexer, bool hex) {
+  bool any = false;
+  while (hex ? digit_value(lexer->lookahead) >= 0 : decimal(lexer->lookahead)) {
+    advance(lexer);
+    any = true;
+  }
+  return any;
 }
 
-static bool number_part(TSLexer *lexer, const bool *valid) {
-  bool hex = valid[HEX_DIGITS];
-  if (hex || valid[DECIMAL_DIGITS]) {
-    bool any = false;
-    while (
-      hex ? digit_value(lexer->lookahead) >= 0 : decimal(lexer->lookahead)
-    ) {
-      advance(lexer);
-      any = true;
-    }
-    if (any) return emit(lexer, hex ? HEX_DIGITS : DECIMAL_DIGITS);
-  }
+static bool at_number_end(const TSLexer *lexer) {
   int32_t c = lexer->lookahead;
-  enum Token marker;
-  switch (c) {
-    case 'e':
-      marker = EXPONENT_LOWER_E;
-      break;
-    case 'E':
-      marker = EXPONENT_UPPER_E;
-      break;
-    case 'p':
-      marker = EXPONENT_LOWER_P;
-      break;
-    case 'P':
-      marker = EXPONENT_UPPER_P;
-      break;
-    default:
-      return valid[NUMBER_END] &&
-        c != '.' &&
-        !identifier_start(c) &&
-        !decimal(c) &&
-        emit(lexer, NUMBER_END);
-  }
-  if (!valid[marker]) return false;
+  return c != '.' && !decimal(c) && !identifier_start(c);
+}
+
+static bool number_start(TSLexer *lexer, const bool *valid) {
+  enum Token token = lexer->lookahead == '.' ? LEADING_POINT : LEADING_DIGITS;
+  bool zero = lexer->lookahead == '0';
   advance(lexer);
+  bool hex = zero && ascii_in(lexer->lookahead, "xX");
+  if (hex) {
+    token = lexer->lookahead == 'x' ? HEX_PREFIX_LOWER : HEX_PREFIX_UPPER;
+    advance(lexer);
+  } else if (token == LEADING_DIGITS) {
+    take_digits(lexer, false);
+  }
   lexer->mark_end(lexer);
-  if (ascii_in(lexer->lookahead, "+-")) advance(lexer);
-  return decimal(lexer->lookahead) && emit(lexer, marker);
+  bool digits = take_digits(lexer, hex) || token == LEADING_DIGITS;
+  if (token != LEADING_POINT && take_char(lexer, '.'))
+    digits |= take_digits(lexer, hex);
+  if (digits && ascii_in(lexer->lookahead, hex ? "pP" : "eE")) {
+    advance(lexer);
+    if (ascii_in(lexer->lookahead, "+-")) advance(lexer);
+    digits = take_digits(lexer, false);
+  }
+  return digits && valid[token] && at_number_end(lexer) && emit(lexer, token);
 }
 
 static bool code_point(TSLexer *lexer) {
@@ -349,10 +332,11 @@ static bool token_start(TSLexer *lexer, Scanner *state, const bool *valid) {
   if (lexer->lookahead == 'f' && valid[ANONYMOUS_FUNCTION])
     return anonymous_function(lexer, state);
   if (
-    lexer->lookahead == '0' &&
-    (valid[HEX_PREFIX_LOWER] || valid[HEX_PREFIX_UPPER])
+    valid[LEADING_DIGITS] &&
+    (decimal(lexer->lookahead) ||
+      (lexer->lookahead == '.' && !valid[ERROR_SENTINEL]))
   )
-    return hex_prefix(lexer, valid);
+    return number_start(lexer, valid);
   if (lexer->lookahead == '[' && valid[LONG_BRACKET_OPEN]) {
     advance(lexer);
     lexer->mark_end(lexer);
@@ -362,8 +346,6 @@ static bool token_start(TSLexer *lexer, Scanner *state, const bool *valid) {
     return emit(lexer, LONG_BRACKET_OPEN);
   }
   if (valid[ERROR_SENTINEL]) return false;
-  if (valid[LEADING_POINT] && take_char(lexer, '.'))
-    return decimal(lexer->lookahead) && emit(lexer, LEADING_POINT);
   return lexer->lookahead == '-' && comment(lexer, state, valid);
 }
 
@@ -426,8 +408,7 @@ bool tree_sitter_lua_external_scanner_scan(
       valid[LONG_BRACKET_CLOSE])
   )
     return long_body(lexer, state, valid);
-  if (valid[DECIMAL_DIGITS] || valid[HEX_DIGITS] || valid[NUMBER_END])
-    return number_part(lexer, valid);
+  if (valid[NUMBER_END]) return at_number_end(lexer) && emit(lexer, NUMBER_END);
   if (valid[VALUE_FOLLOWS]) return value_start(lexer, valid);
 
   return token_start(lexer, state, valid);
