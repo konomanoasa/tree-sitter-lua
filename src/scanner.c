@@ -20,7 +20,7 @@ static inline bool take_char(TSLexer *lexer, int32_t c) {
 }
 
 static inline bool ascii_in(int32_t c, const char *set) {
-  return c > 0 && c < 128 && strchr(set, (int)c);
+  return c > 0 && c < 128 && memchr(set, c, strlen(set));
 }
 
 static bool emit(TSLexer *lexer, enum Token token) {
